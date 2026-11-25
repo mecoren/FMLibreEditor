@@ -556,6 +556,21 @@ used = 0x84               # u32, the capacity in use when it is limited (Old Tra
 expansion = 0x8C          # u32, the most it can be expanded to
 owner = 0x90              # pointer to the club that owns it
 
+# A club's sponsorship deals (#114): the club points at a (begin, end, capacity) record whose list holds a pointer per
+# deal, each to an entry of 24 bytes. Read on Windows (Steam build 26340721) on VfB Stuttgart, whose 9 entries are the 9
+# deals of its Sponsorship screen with every amount and end date, and on a Serie BKT club on the Mac (Steam build
+# 26385295), whose deals on the screen match the entries' amounts at the save's rate.
+[sponsorship]
+club_list = 0x130         # in the club: pointer to the record of the list
+entry_size = 24
+start = 0x00              # u16 day of the year (with flags above bit 8), u16 year
+end = 0x04                # the same
+total = 0x08              # u32 pounds, for the whole deal
+per_season = 0x0C         # u32 pounds
+percent = 0x10            # u16: the amount falls by this much on relegation; a kit manufacturer's rises on promotion
+reputation = 0x12         # u16, the club's reputation when the deal was signed
+kind = 0x14               # u8, named as the game's screen does in sponsorship.rs
+
 [club_info]
 season_tickets = 0xC0     # u32
 founded = 0xD8            # u16 year
@@ -662,3 +677,105 @@ lost = 0x0A               # u8: matches lost; played is the three added
 cup_stages = ["sicomps::CUP_STAGE"]
 fixtures = 0x90           # in a record: (begin, end, capacity) of the team's fixtures
 fixture_stride = 0x20     # bytes per (pointer, matchdays) pair
+
+# A nation's national teams (#169, docs/recon/fm27-national-teams.md), read on Game Pass 0.9.2435.0 (a save of January
+# 2028) and on Steam build 26577676 (a save of October 2026). Each nation has two containers
+# (`db::NATIONAL_TEAM_CONTAINER`, 0x898 bytes apart here, 0x8A0 on the Mac), one for its men's teams and one for its
+# women's: 251 of each, 502 in all. A container holds its teams as (begin, end, capacity) of pointers, the senior team
+# first; they are laid out as a club's team ([team]), with the container where a club's team points at its club. What
+# the editor reads of a container sits where it does on the Mac. The nation (`db::NATION`, [nation], 0x200 bytes apart
+# here and 0x208 on the Mac) keeps everything from its capital (+0xE8 here) on 8 bytes earlier than the Mac does, its
+# two containers too.
+[national]
+container_uid = 0x0C          # Italy's men's: 776, the nation's UID; the women's have a UID of their own (2000169632)
+container_teams = 0x18        # Italy's men's on Game Pass: 7 teams, the senior one first, with 23 players
+container_women = 0xB9        # u8: 0 at all 251 men's containers, 1 at all 251 women's
+container_nation = 0x170      # pointer back to its nation
+nation_code = 0x28            # an FM string: "ITA"
+nation_men = 0x108            # 0x110 on the Mac
+nation_women = 0x110          # 0x118 on the Mac
+
+# The game's transfers, and a move agreed for a later day, which the game makes on that day as it makes its own: it
+# keeps the player's season with the club he leaves, opens one with the club he joins, writes the fee into the
+# history and pays it (see crates/fmlibre-core/src/arranged.rs and docs/recon/fm27-transfers.md). Read on Game Pass
+# 0.9.2524.0, on a save of October 2026: Ebere Eze from Arsenal to West Ham for £7,777,777, arranged by the editor,
+# was made by the game on the day, which kept Arsenal's row of his season with his matches.
+[transfers]
+manager_class = "TRANSFER_MANAGER"
+offers = 0x20             # in the manager: (begin, end, capacity) of pointers to the offers (5,178 after a load)
+due = 0x50                # (begin, end, capacity) of pointers to the moves due on a day (103), malloc'd blocks
+due_flag = 0x68           # u8: 1 while a move is due
+offer_class = "FULL_TRANSFER_OFFER"
+offer_size = 0xD0         # slots of the game's pool of offers
+offer_one = 0x08          # 1
+offer_flags = 0x30        # 0x40 on the agreed transfers the game makes most
+offer_person = 0x38       # the player's person block
+offer_buyer = 0x40        # the senior team he joins
+offer_buyer_again = 0x48  # the same
+offer_seller = 0x50       # the team that employs him
+offer_fee = 0x58          # u32 pounds
+offer_number = 0x5C       # u32: the entries and the moves due name the offer by it
+offer_count = 0x60        # u32: a count of the offers made
+offer_unset = [0x64, 0x68] # i32 -1
+offer_accepted = 0x6C     # date, unset until the move
+offer_moved = 0x70        # date the move was made, unset until then
+offer_made = 0x74         # date the offer was made
+offer_lapses = 0x78       # date it lapses, 30 days on
+offer_move_day = 0x7C     # date of the move
+offer_later = 0x80        # date, unset
+offer_state = 0x8D        # u8: 19 agreed and waiting for its day, 20 made
+offer_kind = 0x86         # u8: 2 a transfer with a fee, 8 a free move at the end of a contract, 1 most loans (read on the Mac)
+offer_payment = 0xA8      # pointer to how the fee is paid; null pays it at once
+entry_size = 0x48
+entry_one = 0x00          # u32 1
+entry_contract = 0x10     # pointer to the contract
+entry_number = 0x28       # u32 the offer's number
+entry_no_amount = 0x2C    # i32 -9,999,999
+entry_date = 0x38         # date, unset
+entry_state = 0x3E        # u8: 2 agreed and waiting
+entry_one_again = 0x3F    # u8 1
+entry_agreed = 0x40       # u8 1
+entry_kind = 0x41         # u8: 2 a transfer with a fee
+due_size = 0x10
+due_person = 0x00         # the player's person block
+due_day = 0x08            # date of the move, without flags
+due_number = 0x0C         # u32 the offer's number
+player_offer_numbers = 0x320 # in a player: pointer to his record of offers' numbers, a list of u32
+player_entries = 0x328    # in a player: pointer to his record of entries, a list of pointers
+record_size = 0x28        # a record: (begin, end, capacity), then 16 bytes of nothing
+
+# The rules a competition's squads are registered under (crates/fmlibre-core/src/rules.rs and
+# docs/recon/fm27-league-rules.md). The game keeps a competition as it is played in an object of its own
+# (sicomps::ACTUAL_COMP), which points at its db::COMP and at its rule group; the rule group points at its nation's
+# rules as the game plays by them, whose fixture rules each hold a list of squad rules and point at next season's.
+# What those lists are made from, the records of the nation's rule files, sits in the container of the nation's men's
+# teams. Read and written on Game Pass 0.9.2524.0, on a save of October 2026: the Süper Lig's "at most 14 foreign
+# players in the squad" (kind 21), changed in the list of each season, showed in the game's Competition Stages screen
+# and counted in Beşiktaş's Registration screen; changed in the two records, it came back from a save.
+[rules]
+competition_class = "sicomps::ACTUAL_COMP"
+competition_db = 0x120        # pointer to its db::COMP
+competition_record = 0x38     # its own rules: a record, (begin, end, capacity) of entries
+competition_group = 0x370     # pointer to its rule group
+db_competition = 0xB0         # in a db::COMP: pointer back to that object
+group_nation_rules = 0x1E0    # in a rule group: pointer to its nation's rules
+nation_fixture_rules = 0x60   # in those: (begin, end, capacity) of pointers to fixture rules, Türkiye's 10
+fixture_next = 0x68           # in fixture rules: pointer to next season's
+fixture_squad_rules = 0x70    # pointer to the list of squad rules: (begin, end, capacity) of pointers
+# The days squads are registered by, where the competitions of a set have such days: UEFA's Champions, Europa and
+# Conference League have six each (one of them their page's "Maximum of 25 players to be registered on Friday 2nd
+# July 2027"); a nation's league has none. The set's table has 74 places, the ones in use pointing at an entry each.
+fixture_registration = 0x18   # in fixture rules: (begin, end) of the table of pointers to those entries
+registration_size = 0x40
+registration_competition = 0x14  # u32 UID of the entry's competition
+registration_key = 0x18       # u32 key 'SqSl', which marks an entry
+registration_most = 0x26      # u8: the most players a squad may register by that day
+rule_size = 0x20
+rule_condition = 0x00         # u32 key of its condition: '1yol', 'Tk24', 'tfrd' (teams from a division), 0 for none
+rule_competition = 0x04       # u32 UID of the competition a 'tfrd' condition names
+rule_value = 0x18             # i32
+rule_kind = 0x1C              # u16: 21 all foreign players in the squad, 9 the squad's size at most
+rule_compare = 0x1E           # i8: -1 at most, 1 at least
+container_rules = 0x570       # in a men's container: the record its rule files make together
+container_files = 0x588       # the list of the records of the files themselves: (begin, end, capacity)
+kind_anchor = "all_foreign_players_in_squad"

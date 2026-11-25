@@ -7,7 +7,8 @@
 //! - the entity arrays, by scanning the game plugin ([`crate::calibrate`]);
 //! - the in-game date, among the values in the plugin's writable data that read as dates: the one the game's own data
 //!   agrees with, which [`crate::health`] works out from contracts and injuries, the values about as far from the
-//!   players' array as another build keeps its date marked as such;
+//!   players' array as another build keeps its date marked as such, and where values for two days fit as well, the
+//!   day more places hold;
 //! - the retirement manager's static and the game object's, each as far from the players' array as another build keeps
 //!   it, or else by searching the plugin's writable data for a pointer to the one object of its class (see
 //!   [`crate::rtti`]).
@@ -317,7 +318,15 @@ mod tests {
         let near = |guesses: &[u64], rva: u64| guesses.iter().any(|guess| guess.abs_diff(rva) <= NEAR_GUESS);
         // Each build whose date is a variable of its own has it near one of the places the other builds guess for it,
         // where another of its storefront has such a variable. On macOS that is a guess from a build of the same
-        // half: the Intel and the Apple silicon half each keep the date at a distance of their own.
+        // half: the Intel and the Apple silicon half each keep the date at a distance of their own. The update of 17
+        // November 2026 moved it about 0x1490 nearer the players pair, out of reach of every guess from the builds
+        // before (0x14A0 on Game Pass 0.9.2524.0, 0x1480 on Steam build 26620374): there the search found it, the one
+        // date that fits best on a save of 18 January 2028, and the only one but the field beside the arrays on a save
+        // of 14 October 2026. On a Game Pass save of 23 October 2026 the day after fitted as well, and the search told
+        // the date by the places that held it, three against one. Their profiles guess the next builds' dates: the
+        // Epic profile of the same update guesses Steam build 26620374's, and on the update of 24 November 2026 Game
+        // Pass 0.9.2562.0 kept its date 0x20 from where 0.9.2524.0 keeps it, so each guesses the other's. No build is
+        // beyond the guesses now.
         let kind = |profile: &BuildProfile| std::mem::discriminant(&profile.plugin);
         for profile in profiles.iter().filter(|profile| profile.current_date.is_some()) {
             let date = profile.current_date.expect("a date");

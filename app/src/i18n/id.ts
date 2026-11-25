@@ -102,6 +102,13 @@ const checkName = (key: string | undefined) => {
 const jobName = (code: string | undefined) => (id.jobs as Partial<Record<number, string>>)[Number(code)] ?? code;
 
 const errors: ErrorTexts = {
+  "team.nobodyInjured": () => "Tidak ada yang cedera di tim ini.",
+  "team.noCohesion": () =>
+    "Editor tidak dapat membaca kekompakan tim ini: versi game ini belum diperiksa untuk itu, atau tidak ada " +
+    "pemainnya yang memiliki kekompakan dengan klub.",
+  "team.noTactics": () =>
+    "Editor tidak dapat membaca seberapa baik tim ini memahami taktiknya: versi game ini belum diperiksa untuk itu, " +
+    "atau tim tidak memainkan taktik yang Anda pilih.",
   "edit.unknownField": (p) => `Tidak ada kolom “${p.field}” yang bisa diedit di sini.`,
   "edit.outOfRange": (p) => `${p.value} bukan nilai ${field(p.field)} yang valid: harus dari ${p.min} sampai ${p.max}.`,
   "edit.notADate": (p) => `${p.value} bukan tanggal yang valid untuk ${field(p.field)}.`,
@@ -135,6 +142,13 @@ const errors: ErrorTexts = {
     "Di versi game ini editor tidak bisa menemukan tempat game menyimpan kontrak, jadi tidak bisa memberi kontrak kepada agen bebas.",
   "sign.poolFull": () =>
     "Game tidak punya tempat untuk kontrak lain; tempat akan terbuka saat game membuat kontraknya sendiri seiring berjalannya hari. Lanjutkan satu hari di game lalu coba lagi.",
+  "arrange.unknown": () => "Editor tidak menemukan tempat game menyimpan transfernya di versi game ini.",
+  "arrange.underWay": () => "Pemain sudah punya perpindahan yang disepakati, atau tawaran yang belum dijawab.",
+  "arrange.noMemory": () =>
+    "Editor tidak bisa mengambil memori di game untuk ini: sistem tidak mengizinkannya menjalankan fungsi game " +
+    "sendiri untuknya.",
+  "arrange.made": () =>
+    "Game sudah melakukan transfer ini, atau mengubah apa yang ditulis saat mengaturnya: tidak bisa diurungkan.",
   "sign.noModel": () => "Tim senior klub tidak punya pemain dengan kontrak biasa untuk dijadikan contoh kontrak baru.",
   "sign.noDate": () => "Editor tidak bisa membaca tanggal dalam game; kontrak baru dimulai pada tanggal itu.",
   "move.outOfRange": (p) => `${p.value} bukan nilai ${field(p.field)} yang valid: harus dari ${p.min} sampai ${p.max}.`,
@@ -601,6 +615,9 @@ export const id: Strings = {
     "stadium.seating": "Kapasitas tempat duduk",
     "stadium.used": "Kapasitas terpakai",
     "stadium.expansion": "Kapasitas ekspansi",
+    "prize.win": "Hadiah uang liga per menang",
+    "prize.draw": "Hadiah uang liga per seri",
+    "prize.loss": "Hadiah uang liga per kalah",
   },
 
   profile: {
@@ -1105,6 +1122,35 @@ export const id: Strings = {
     release: "Lepas semua",
     releasing: "Melepas…",
     cancel: "Batal",
+
+    moveAll: "Pindahkan semua staf",
+    moveAllTitle: "Pindahkan semua staf klub ke klub lain sekaligus, kecuali kamu dan dewan; sebuah jendela bertanya dulu",
+    moveNone: "Tidak ada staf klub ini yang bisa dipindahkan",
+    moved: (count: number, club: string) => `${format(count)} staf pindah ke ${club}`,
+    undoMoveTitle: "Kembalikan staf yang dipindahkan ke klub ini, dengan kontrak mereka",
+    moveTitle: "Pindahkan semua staf",
+    moveSearch: "Cari klub tujuan perpindahan staf",
+    movePick: "Pilih klub tujuan staf.",
+    movePlanning: "Memeriksa siapa yang bisa pindah…",
+    movePlan: (count: number, club: string) => `${format(count)} staf pindah ke ${club}`,
+    moveNobody: (club: string) => `Tidak ada staf klub ini yang bisa pindah ke ${club}.`,
+    moveStays: {
+      managerTaken: (club: string) => `${club} sudah punya manajer`,
+      directorTaken: (club: string) => `${club} sudah punya direktur sepak bola`,
+      yourClub: (club: string) => `Kamu menangani ${club}`,
+      other: "Tidak bisa dipindahkan",
+    },
+    moveDoes: [
+      "Masing-masing bergabung dengan klub baru di tempat pekerjaannya berada: departemen medis, kepelatihan, atau pemanduan bakat",
+      "Pekerjaan, gaji, dan akhir kontrak sama; setiap kontrak bertanggal sejak tanggal game",
+      "Manajer atau direktur sepak bola hanya bergabung jika posisi di klub baru kosong; posisi yang ditinggalkan di sini " +
+        "tetap kosong, untuk diisi klub",
+      "Kamu, dewan, dan mereka yang tidak bisa dipindahkan editor tetap tinggal",
+      "Tercantum di Perubahan, tempat satu kali urungkan mengembalikan semuanya ke klub ini",
+    ],
+    moveHint: "Tidak ada yang berubah di game sampai kamu menekan Pindahkan semua.",
+    move: "Pindahkan semua",
+    moving: "Memindahkan…",
   },
 
   clubList: {
@@ -1147,7 +1193,246 @@ export const id: Strings = {
       maxReputation: "Reputasi tertinggi",
     },
   },
+  /** The Clubs tab's national teams: each nation's men's and women's team, its senior team's squad and reputation. */
+  national: {
+    /** The button of the Clubs tab's switch that lists them, and the palette's command to go there. */
+    nav: "Tim nasional",
+    switchLabel: "Klub atau tim nasional",
+    search: "Cari tim nasional berdasarkan nama, kode, atau UID",
+    summary: (total: number, shown: number) =>
+      total > shown ? `Tim nasional: ${format(total)} · ${shown} teratas menurut reputasi` : `Tim nasional: ${format(total)}`,
+    /** The message under an empty table; `filtered` is whether a filter is in effect. */
+    empty: (query: string, filtered: boolean) => {
+      if (query === "") {
+        return filtered ? "Tidak ada tim nasional yang cocok dengan filter ini." : "Tidak ada tim nasional.";
+      }
+      return filtered ? `Tidak ada tim nasional yang cocok dengan “${query}” dengan filter ini.` : `Tidak ada tim nasional yang cocok dengan “${query}”.`;
+    },
+    /** The small tag on a women's team. */
+    women: "Wanita",
+    columns: {
+      name: "Negara",
+      code: "Kode",
+      reputation: "Reputasi",
+      players: "Pemain",
+      uid: "UID",
+    },
+    filters: {
+      /** The label of the select of which teams to show. */
+      kind: "Tim yang ditampilkan",
+      all: "Semua tim",
+      men: "Tim pria",
+      women: "Tim wanita",
+    },
+    /** In the header of a profile, by the name. */
+    womensTeam: "Tim nasional wanita",
+    mensTeam: "Tim nasional pria",
+    reputationShort: "REP",
+    reputationTitle: "Reputasi tim utama, dari 0 sampai 10.000",
+    teamKinds: { 0: "Tim utama", 9: "U-23", 10: "U-21", 18: "U-20", 11: "U-19", 12: "U-18" },
+    teamType: (kind: number) => `Tipe ${kind}`,
+    teamsLabel: "Tim negara ini",
+    teamReputation: (team: string) => `Reputasi (${team})`,
+    teamReputationTitle: "Reputasi tim ini, dari 0 sampai 10.000",
+    squadHeading: (team: string, count: number) => `${team}: ${format(count)} pemain`,
+    squadLabel: (team: string) => `Pemain tim nasional: ${team}`,
+    squadNote: "Pemain yang dicantumkan game untuk tim ini, menurut urutannya. Pemanggilan pemain, kapten, dan kontrak pelatih tidak diedit di sini.",
+    actionsHint: "Aksi berlaku untuk semua pemain yang dicantumkan tim utama. Urungkan juga ada di tampilan Perubahan.",
+    noTeams: "Game tidak menyimpan tim apa pun untuk tim nasional ini, jadi tidak ada skuad atau reputasi yang bisa ditampilkan.",
+    reading: "Membaca skuad…",
+    noPlayers: "Game tidak mencantumkan pemain untuk tim ini.",
+    /** Where the tab cannot show national teams: why, for a version of the game the editor has not been checked with. */
+    unavailableTitle: "Tim nasional tidak tersedia di versi game ini",
+    unavailableBuild: "Belum ada yang menemukan di mana versi game ini menyimpan tim nasionalnya, jadi editor tidak menampilkan satu pun daripada membaca memori yang salah.",
+    unavailableUnreadable: "Editor melihat ke tempat yang diperkirakan menyimpan tim nasional di versi game ini, tetapi yang ditemukan tidak tampak seperti data game, jadi editor tidak menampilkan satu pun.",
+  },
 
+  leaguePrizes: {
+    title: "Hadiah uang liga",
+    league: (league) => `Yang dibayar ${league} musim ini`,
+    reading: "Membaca hadiah uang liga dari game… Pertama kali bisa butuh setengah menit atau lebih.",
+    readAgain: "Baca ulang",
+    readAgainTitle: "Baca ulang jumlahnya dari game: babak yang sudah dimulai sejak itu mungkin juga membayar",
+    paysNothing: "Liga klub ini tidak membayar hadiah uang menurut posisi akhir atau per pertandingan musim ini.",
+    stageStarted: "Babak yang sedang berjalan",
+    stageFuture: "Babak yang belum dimulai",
+    alike: (count) => `Jumlah yang sama di ${format(count)} grup atau babak`,
+    byPosition: "Menurut posisi akhir",
+    place: (place) => `${format(place)}.`,
+    perMatch: "Per pertandingan",
+    win: "Per menang",
+    draw: "Per seri",
+    loss: "Per kalah",
+    noList: "Tidak ada menurut posisi akhir.",
+    noPerMatch: "Tidak ada per pertandingan.",
+    note: "Hadiah babak gugur, seperti pemenang dan yang kalah di final, serta biaya partisipasi kompetisi belum dibaca.",
+    unavailableBuild: "Belum ada yang memeriksa di mana versi game ini menyimpan hadiah uang, jadi editor tidak menampilkannya daripada membaca memori yang salah.",
+    unavailableUnreadable: "Editor mencari hadiah uang di tempat yang diharapkan pada versi game ini, tetapi yang ditemukan tidak terbaca seperti milik game, jadi tidak ditampilkan.",
+    edit: "Ubah jumlah",
+    editTitle: "Ubah yang dibayar babak liga ini, untuk setiap klub di dalamnya",
+    save: "Simpan jumlah",
+    saving: "Menyimpan…",
+    cancel: "Batal",
+    everyClub: (league) =>
+      `Ini mengubah yang dibayar ${league} kepada setiap klub di dalamnya, bukan hanya klub ini. Game menyimpannya di save, tetapi hanya untuk musim ini: musim berikutnya diatur lagi dengan jumlahnya sendiri. Urungkan di Perubahan mengembalikan jumlah sebelumnya.`,
+    infoLabel: "Berapa lama perubahan hadiah uang bertahan",
+    invalid: (most) => `Masukkan jumlah bulat dari 0 sampai ${most}.`,
+    allNothing: "Babak yang tidak membayar apa pun tidak lagi ditampilkan: sisakan setidaknya satu jumlah di atas nol.",
+    placeField: (place) => `Hadiah uang liga untuk posisi ${format(place)}`,
+    changedIn: (league, groups) =>
+      groups > 1 ? `Untuk setiap klub di ${league}, di ${format(groups)} grup` : `Untuk setiap klub di ${league}`,
+  },
+
+  sponsorships: {
+    title: "Kesepakatan sponsor",
+    reading: "Membaca kesepakatan sponsor klub…",
+    none: "Klub tidak memiliki kesepakatan sponsor.",
+    perSeason: "Per musim",
+    total: "Nilai total",
+    term: "Durasi",
+    years: (count) => `${format(count)} tahun`,
+    unnamed: (kind) => `Tipe ${format(kind)}`,
+    unnamedTitle: "Belum ada yang mencocokkan jenis kesepakatan ini dengan nama di layar game, dan layar itu mungkin tidak menampilkannya.",
+    ended: "Berakhir",
+    endedTitle: "Kesepakatan berakhir sebelum tanggal di game. Layar Sponsor game tidak lagi menampilkannya.",
+    falls: (percent) => `Turun ${format(percent)}% jika klub terdegradasi`,
+    rises: (percent) => `Naik ${format(percent)}% jika klub promosi ke divisi teratas`,
+    note: "Hanya baca. Ini adalah jumlah yang disimpan game untuk setiap kesepakatan. Layar Sponsor game menampilkan kesepakatan yang belum berakhir.",
+    unavailableBuild: "Belum ada yang memeriksa di mana versi game ini menyimpan kesepakatan sponsor, jadi editor tidak menampilkannya daripada membaca memori yang salah.",
+    unavailableUnreadable: "Editor mencari kesepakatan sponsor di tempat yang diduganya pada versi game ini, tetapi yang ditemukan tidak terbaca seperti data game, jadi tidak ditampilkan.",
+  },
+
+  competitions: {
+    nav: "Kompetisi",
+    search: "Cari kompetisi berdasarkan nama, negara, atau UID",
+    summary: (total: number, shown: number) =>
+      total > shown ? `${format(shown)} dari ${format(total)} kompetisi` : `${format(total)} kompetisi`,
+    empty: (query: string, filtered: boolean) => {
+      if (query === "") {
+        return filtered ? "Tidak ada kompetisi di negara ini yang punya aturan skuad." : "Tidak ada kompetisi dengan aturan skuad.";
+      }
+      return filtered ? `Tidak ada kompetisi di negara ini yang cocok dengan “${query}”.` : `Tidak ada kompetisi yang cocok dengan “${query}”.`;
+    },
+    reading: "Membaca aturan skuad kompetisi dari game… Ini butuh beberapa detik.",
+    readAgain: "Baca ulang",
+    readAgainTitle: "Baca ulang aturan dari game",
+    listNote: "Kompetisi tanpa aturan skuad tidak ditampilkan.",
+    unavailableTitle: "Tidak ada aturan skuad untuk ditampilkan",
+    unavailableBuild: "Belum ada yang memeriksa di mana versi game ini menyimpan aturan skuad kompetisi, jadi editor tidak menampilkannya daripada membaca memori yang salah.",
+    unavailableUnreadable: "Editor mencari aturan skuad di tempat yang diharapkan pada versi game ini, tetapi yang ditemukan tidak terbaca seperti data game, jadi tidak ditampilkan.",
+    columns: {
+      name: "Kompetisi",
+      nation: "Negara",
+      level: "Tingkat",
+      rules: "Aturan",
+      uid: "UID",
+    },
+    level: (level: number) => format(level),
+    rulesCount: (current: number, next: number | null) =>
+      next === null || next === current ? format(current) : `${format(current)} · ${format(next)}`,
+    rulesCountTitle: "Aturan skuad musim ini, dan musim depan jika jumlahnya berbeda",
+    international: "Internasional",
+    filters: {
+      nation: "Negara",
+      allNations: "Semua negara",
+    },
+    title: "Aturan skuad",
+    intro: "Berapa banyak pemain dari satu jenis yang boleh didaftarkan sebuah skuad, atau dipilih sebuah tim untuk satu pertandingan, di kompetisi ini. Siapa yang dihitung sebagai pemain asing atau binaan sendiri ditentukan oleh game sendiri.",
+    seasons: { current: "Musim ini", next: "Musim depan" },
+    began: (year: number) => `dimulai tahun ${year}`,
+    begins: (year: number) => `akan dimulai tahun ${year}`,
+    noRules: "Tidak ada aturan skuad.",
+    noNext: "Game tidak menyimpan aturan untuk musim depan.",
+    ruleColumns: {
+      rule: "Aturan",
+      where: "Dihitung di",
+      limit: "Batas",
+      value: "Pemain",
+    },
+    atMost: "Maksimal",
+    atLeast: "Minimal",
+    scopes: {
+      squad: "Skuad",
+      matchSquad: "Skuad pertandingan",
+      eleven: "Sebelas pemain",
+      startingEleven: "Susunan pemain inti",
+      bench: "Bangku cadangan",
+    },
+    who: {
+      squadSize: "Pemain di skuad",
+      foreign: "Pemain asing",
+      foreignExceptAsian: "Pemain asing, kecuali pemain Asia",
+      foreignGoalkeepers: "Kiper asing",
+      nonEu: "Pemain non-UE",
+      domestic: "Pemain lokal",
+      domesticGoalkeepers: "Kiper lokal",
+      goalkeepers: "Kiper",
+      outfield: "Pemain lapangan",
+      nonHomegrown: "Pemain yang bukan binaan sendiri",
+      youthContract: "Pemain berkontrak junior",
+      fullTime: "Pemain berkontrak penuh waktu",
+      amateur: "Pemain amatir",
+      youthOrAmateur: "Pemain junior atau amatir",
+      trialists: "Pemain uji coba",
+      loans: "Pemain pinjaman",
+      internationals: "Pemain internasional",
+      otherTeam: "Pemain yang didaftarkan untuk tim lain",
+      firstTeam: "Pemain yang didaftarkan untuk tim utama",
+      over: (age: number) => `Pemain di atas ${format(age)} tahun`,
+      under: (age: number) => `Pemain di bawah ${format(age)} tahun`,
+      domesticUnder: (age: number) => `Pemain lokal di bawah ${format(age)} tahun`,
+      foreignOver: (age: number) => `Pemain asing di atas ${format(age)} tahun`,
+      goalkeepersOver: (age: number) => `Kiper di atas ${format(age)} tahun`,
+      outfieldOver: (age: number) => `Pemain lapangan di atas ${format(age)} tahun`,
+      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number) => {
+        const ages = `dibina pada usia ${format(fromAge)}–${format(toAge)}`;
+        if (from === "club") {
+          return `Binaan klub (${ages})`;
+        }
+        return from === "nation" ? `Binaan negara (${ages})` : `Binaan klub atau negara (${ages})`;
+      },
+      homegrownUnder: (age: number, fromAge: number, toAge: number) =>
+        `Pemain binaan negara di bawah ${format(age)} tahun (dibina pada usia ${format(fromAge)}–${format(toAge)})`,
+    },
+    unnamedKind: (kind: number) => `Aturan jenis ${format(kind)}`,
+    gameKey: (key: string) => `Nama aturan ini di game: ${key}`,
+    teamsFrom: (competition: string) => `Tim dari ${competition}`,
+    teamsFromUnknown: "Tim dari divisi lain",
+    condition: (code: string) => `Bersyarat (${code})`,
+    conditionTitle: "Game menerapkan aturan ini dengan syarat miliknya sendiri, yang belum dijelaskan editor.",
+    years: (from: number | null, to: number | null) => {
+      if (from !== null && to !== null) {
+        return from === to ? `${from}` : `${from}–${to}`;
+      }
+      return from !== null ? `mulai ${from}` : `hingga ${to}`;
+    },
+    yearsTitle: "Musim-musim yang diberi aturan ini oleh aturan negara, menurut tahun dimulainya musim",
+    leftAlone: "Tidak diubah",
+    notSavedTitle: "Aturan negara sebagaimana disimpan dalam save tidak memuat aturan seperti itu, jadi perubahan akan hilang saat save dimuat: editor tidak mengubahnya.",
+    notACountTitle: "Ini jumlah uang, bukan jumlah pemain: editor tidak mengubahnya.",
+    noneChangeable: "Aturan ini belum bisa diubah, pada tanggal berapa pun: editor hanya mengubah aturan jika menemukannya juga di aturan yang disimpan dalam save, agar perubahan tetap ada saat save dimuat, dan aturan kompetisi ini belum ditemukan di sana. Sejauh ini hal itu berlaku untuk liga wanita, Major League Soccer, dan beberapa piala.",
+    unsavedNote: "Game tidak menyimpan aturan kompetisi ini di save mana pun: game membuatnya sendiri setiap kali memuat save, dan sekali lagi untuk setiap musim baru. Karena itu editor menahan perubahan di sini: menulisnya ke game yang sedang berjalan, mengingatnya untuk karier ini, dan menulisnya lagi setiap kali tersambung atau membaca data lagi. Setelah memuat save, sambungkan editor (atau tekan Muat ulang data) sekali agar perubahan kembali. Urungkan di Perubahan melepaskannya.",
+    heldTag: "Ditahan",
+    heldTitle: (original: number) => `Editor menahan jumlah ini dan menulisnya lagi setiap kali membaca game. Jumlah dari game sendiri adalah ${format(original)}.`,
+    savedDiffers: (value: number) => `Aturan di save berisi ${format(value)}`,
+    savedDiffersTitle: "Game berjalan menurut daftar, dan membuat daftar itu dari aturan di save saat memuatnya. Menyimpan perubahan di sini mengatur keduanya.",
+    edit: "Ubah aturan",
+    editTitle: "Ubah jumlah pada aturan skuad kompetisi ini",
+    save: "Simpan aturan",
+    saving: "Menyimpan…",
+    cancel: "Batal",
+    invalid: (most: number) => `Masukkan bilangan bulat dari 0 sampai ${format(most)}.`,
+    shared: (names: string) => `Aturan ini juga milik ${names}: perubahan berlaku juga untuk mereka.`,
+    currentNote: (turn: string | null) =>
+      `Perubahan di sini berlaku sampai akhir musim ini${turn === null ? "" : `; musim berganti pada ${turn}`}. Game langsung menghitung skuad dengan perubahan itu; layar game sendiri baru menampilkannya setelah satu hari berlalu.`,
+    nextNote: (turn: string | null) =>
+      `Perubahan di sini menjadi aturan musim ini saat musim berganti${turn === null ? "" : ` (${turn})`}, dan tetap berlaku pada musim-musim berikutnya kecuali game punya aturan sendiri untuk musim yang lebih jauh. Halaman Musim Depan di game langsung menampilkannya.`,
+    lasts: "Perubahan ditulis ke daftar yang dipakai game dan ke aturan negara yang disimpan save, jadi tetap ada saat save dimuat lagi. Perubahan pada aturan musim ini berakhir saat musim berganti: aturan musim depan menggantikannya. Urungkan di Perubahan mengembalikan jumlah lama.",
+    infoLabel: "Bagaimana perubahan aturan skuad bertahan",
+    ruleField: (season: string, rule: string) => `Aturan skuad, ${season.toLowerCase()}: ${rule}`,
+    alsoFor: (count: number) =>
+      count === 1 ? "Juga untuk 1 kompetisi lain dengan aturan yang sama" : `Juga untuk ${format(count)} kompetisi lain dengan aturan yang sama`,
+  },
   app: {
     stage: "beta",
     settingsLabel: "Pengaturan",
@@ -1334,6 +1619,13 @@ export const id: Strings = {
     failed: "Tidak bisa memeriksa pembaruan.",
   },
 
+  star: {
+    title: "Suka FMLibreEditor?",
+    text: "Bintang di GitHub membantunya menjangkau lebih banyak pemain dan berkembang lebih cepat.",
+    star: "Beri bintang di GitHub",
+    dismiss: "Tidak, terima kasih",
+  },
+
   edit: {
     unknownNation: "Negara tak dikenal",
     unknownCity: "Kota tak dikenal",
@@ -1402,6 +1694,7 @@ export const id: Strings = {
     swappedWith: (name: string) => `Ditukar dengan ${name}`,
     released: (name: string) => `${name} dilepas`,
     fee: (amount: string) => `Biaya ${amount}`,
+    arranged: (date: string) => `Game melakukan perpindahan pada ${date}`,
     optionRemoved: (amount: string) => `Opsi beli (${amount}) dihapus`,
     healed: (count: number) => `${format(count)} cedera disembuhkan`,
     lifted: (count: number) => `${format(count)} larangan bermain dicabut`,
@@ -1419,7 +1712,7 @@ export const id: Strings = {
       change: "Perubahan",
       status: "Status",
     },
-    kinds: { player: "Pemain", staff: "Staf", club: "Klub" },
+    kinds: { player: "Pemain", staff: "Staf", club: "Klub", nationalTeam: "Tim nasional", competition: "Kompetisi" },
     stored: (change: string) => `tersimpan ${change}`,
     undone: (time: string) => `Diurungkan pada ${time}`,
     undo: "Urungkan",
@@ -1676,9 +1969,32 @@ export const id: Strings = {
     from: "Dari",
     to: "Ke",
 
-    modeLabel: "Transfer atau tukar",
-    modeMove: "Transfer ke klub",
+    modeLabel: "Transfer, pindah sekarang, atau tukar",
+    modeMove: "Pindah sekarang",
     modeSwap: "Tukar dengan pemain",
+    modeArrange: "Transfer",
+    arrangeNote:
+      "Game melakukan transfer pada hari berikutnya, seperti transfernya sendiri: riwayat pemain tetap mencatat " +
+      "pertandingan musim ini bersama klub lamanya, mencantumkan klub baru beserta biayanya, dan game yang " +
+      "membayar biayanya.",
+    moveNote:
+      "Editor memindahkannya seketika. Riwayat game tidak mencatatnya: musim ini tampil di bawah klub baru, tanpa " +
+      "biaya.",
+    arrangeUnavailable:
+      "Versi game ini, atau sistem ini, tidak membiarkan editor mengatur transfer untuk dilakukan game: Pindah " +
+      "sekarang memindahkannya seketika.",
+    arrangeChecking: "Memeriksa transfer… untuk pertama kali, mencari transfer game butuh beberapa detik.",
+    movesOn: (date: string) => `Game melakukan perpindahan pada ${date}`,
+    arrangeFee: (amount: string) => `Biaya ${amount}, dibayar game pada hari itu`,
+    arrangeContract: (wage: string, expires: string) => `Kontrak: ${wage} per minggu sampai ${expires}`,
+    arrangeDoes: [
+      "Diatur sekarang: game melakukan perpindahan saat game sampai di hari berikutnya",
+      "Riwayatnya tetap mencatat pertandingan musim ini bersama klub lama dan mencantumkan klub baru beserta biayanya",
+      "Game membayar biayanya pada hari itu, seperti untuk transfernya sendiri",
+      "Kontrak dengan klub baru mulai hari itu; gaji dan akhir kontrak hanya berubah jika kamu mengisi yang baru",
+      "Tercatat di Perubahan, tempat satu kali Urungkan membatalkannya sampai hari itu",
+    ],
+    arrangeButton: "Atur transfer",
 
     searchLabel: "Cari klub tujuan transfer",
     resultsLabel: "Klub yang ditemukan",
@@ -1825,6 +2141,8 @@ export const id: Strings = {
     signing: "Merekrut…",
 
     hint: "Tidak ada yang berubah di game sampai kamu menekan Transfer.",
+    arrangeHint: "Tidak ada yang berubah di game sampai kamu menekan Atur transfer.",
+    moveNowHint: "Tidak ada yang berubah di game sampai kamu menekan Pindah sekarang.",
     move: "Transfer",
     moving: "Mentransfer…",
     cancel: "Batal",
@@ -2011,6 +2329,23 @@ export const id: Strings = {
     cancel: "Batal",
   },
 
+  batchTraits: {
+    title: "Karakteristik tim",
+    addMode: "+ Tambah ke skuad",
+    removeMode: "- Hapus dari skuad",
+    addHint: "Menerapkan karakteristik yang dipilih ke pemain tim ini yang belum memilikinya. Karakteristik yang ada tetap dipertahankan.",
+    removeHint: "Menghapus karakteristik yang dipilih dari pemain tim ini yang memilikinya. Karakteristik lain tidak disentuh.",
+    noneSelected: "Tidak ada karakteristik yang dipilih dalam mode ini",
+    selectedCount: (count: number) => `${format(count)} karakteristik dipilih`,
+    deselectAll: "Hapus semua pilihan",
+    oppositeModeNote: "Dipilih dalam mode sebaliknya",
+    applyNote: (players: number) => `Berlaku untuk ${format(players)} pemain · Dapat dibatalkan dalam 1 klik`,
+    emptySquad: (players: number) => `Skuad berisi ${format(players)} pemain`,
+    cancel: "Batal",
+    apply: "Terapkan",
+    applying: "Menerapkan…",
+  },
+
   squad: {
     teamsLabel: "Tim",
     teams: {
@@ -2054,9 +2389,48 @@ export const id: Strings = {
     refreshAll: "Segarkan semua",
     refreshAllTitle:
       "Atur energi dan ketajaman bertanding setiap pemain di tim ini ke 100%, dan istirahatkan sepenuhnya (keletihan -500)",
+    batchTraits: "Karakteristik skuad",
+    batchTraitsTitle: "Tambah atau hapus gerakan favorit pemain di tim ini",
     maxAll: "Maksimalkan atribut",
     maxAllTitle:
       "Atur setiap atribut setiap pemain di tim ini ke nilai terbaiknya: 20, dan 1 untuk kerentanan cedera dan kekasaran",
+    atItsBest: "Tim dalam kondisi prima",
+    atItsBestTitle:
+      "“Sembuhkan semua”, “Inspirasi semua”, “Segarkan semua”, “Kekompakan maksimal”, dan “Maksimalkan taktik” " +
+      "sekaligus dalam satu tekan, dan satu “Urungkan” membatalkan semuanya. Atribut dan larangan bermain tetap " +
+      "seperti semula. Langkah yang tidak bisa dijalankan, misalnya “Sembuhkan semua” saat tidak ada yang cedera, " +
+      "dilewati, dan hasilnya menyebutkannya. Area taktik akan turun lagi seiring latihan menua, setelah sekitar " +
+      "enam minggu, dan taktik lain perlu ditekan sekali lagi. Game menampilkan perubahan setelah waktu berjalan: " +
+      "tekan Lanjutkan di game",
+    atItsBestSkipped: (step, reason) => `“${step}” dilewati: ${reason}`,
+    destroy: "Tim dalam kondisi terburuk",
+    destroyTitle:
+      "Buat setiap pemain di tim ini dalam kondisi terburuknya: moral dan kebahagiaan, energi, ketajaman bertanding " +
+      "dan keletihan, kekompakan dengan klub, serta pemahaman taktik jika Anda yang memilih taktik tim. Tidak ada " +
+      "nilai yang dibuat lebih baik; atribut, cedera, dan larangan bermain tetap. Ditanyakan dulu, dan satu " +
+      "“Urungkan” membatalkan semuanya",
+    destroySteps: {
+      demoralize: "Moral dan kebahagiaan",
+      exhaust: "Energi dan ketajaman",
+      minCohesion: "Kekompakan",
+      minTactics: "Taktik",
+    },
+    moreActions: "Tindakan lain",
+    moreActionsTitle: "Tindakan untuk seluruh tim, satu per satu",
+    destroyDialog: {
+      title: "Buat tim dalam kondisi terburuk?",
+      doesHeading: "Untuk setiap pemain di daftar, termasuk yang sedang dipinjamkan",
+      does: [
+        "Moral ke 1, yang terendah; kebahagiaan dan kebahagiaan waktu bermain ke -100",
+        "Energi ke 0%, ketajaman bertanding ke 35%, dan keletihan ke 1000",
+        "Kekompakan dengan klub ke 1, bagi yang memilikinya",
+        "Pemahaman taktik ke yang terendah, jika Anda yang memilih taktik tim",
+      ],
+      keeps: "Tidak ada nilai yang dibuat lebih baik. Atribut, cedera, dan larangan bermain tetap seperti semula.",
+      ownClub: "Ini tim dari klub Anda sendiri.",
+      hint: "Satu “Urungkan” membatalkan semuanya, sebelum game berjalan.",
+      cancel: "Batal",
+    },
     hint: "Tindakan ini mencakup setiap pemain di daftar, termasuk yang sedang dipinjamkan. Urungkan juga ada di tampilan Perubahan.",
 
     freezeLabel: "Bekukan seluruh tim",
@@ -2787,6 +3161,31 @@ export const id: Strings = {
     } as Record<string, (value: string) => string>,
   },
 
+  /** A player's development: the Development tab of his profile, the note under his abilities, the squad's arrows (see en.ts). */
+  progress: {
+    tabsLabel: "Bagian profil pemain",
+    tabs: { overview: "Profil", progress: "Perkembangan" },
+    lockedWhileEdited: "Selesaikan pengeditan untuk membuka tab ini",
+    openTab: "Buka tab Perkembangan",
+    loading: "Membaca catatan…",
+    failed: (reason: string) => `Catatan tidak dapat dibaca: ${reason}`,
+    since: (date: string) => `sejak ${date}`,
+    change: (from: string, to: string, date: string) => `${from} → ${to} sejak ${date}`,
+    rangeLabel: "Periode",
+    ranges: { quarter: "3 bulan", year: "1 tahun", all: "Semua" },
+    recorded: (count: number, first: string) => `Catatan: ${count} · pertama pada ${first}`,
+    abilityTitle: "Kemampuan",
+    valueTitle: "Nilai",
+    attributesTitle: "Atribut yang berubah",
+    noAttributeChanges: (date: string) => `Tidak ada atribut yang berubah sejak ${date}.`,
+    emptyTitle: "Belum ada yang bisa dibandingkan",
+    emptyText:
+      "Aplikasi mencatat kemampuan, nilai, dan atribut semua pemain kira-kira sekali seminggu waktu permainan, setiap kali membaca data permainan. Lanjutkan bermain, baca ulang datanya, dan perkembangan pemain ini akan tampil di sini.",
+    offTitle: "Tidak ada catatan untuk simpanan ini",
+    offText:
+      "Aplikasi menyimpan catatan untuk simpanan yang memiliki manajer Anda, pada versi permainan yang datanya lolos pemeriksaan aplikasi.",
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "Cari",
@@ -3030,6 +3429,54 @@ export const id: Strings = {
     link: "Yang baru",
     command: "Yang baru di versi ini",
     versions: {
+      "0.5.4": [
+        {
+          title: "Transfer di riwayat pemain.",
+          text: "Transfer, kini pilihan pertama saat kamu memindahkan pemain, mengatur kepindahan untuk hari berikutnya di game. Game menjalankannya seperti transfernya sendiri: membayar biaya transfer dan mencatat kepindahan itu di riwayat kariernya, dengan pertandingan musim ini di klub lamanya tetap di baris tersendiri. Pindah sekarang tetap memindahkannya saat itu juga.",
+        },
+        {
+          title: "Tim dalam kondisi prima, dan terburuk.",
+          text: "Di tab Skuad sebuah klub, satu klik menyembuhkan, menginspirasi, dan menyegarkan seluruh tim serta membawa kekompakan dan taktiknya ke puncak; Tim dalam kondisi terburuk, setelah sebuah pertanyaan, melakukan kebalikannya. Satu Urungkan membatalkan keduanya, dan tindakan satu per satu ada di Tindakan lain.",
+        },
+        {
+          title: "Karakteristik skuad.",
+          text: "Di tab Skuad sebuah klub, di menu Tindakan lain, Karakteristik skuad memberi semua pemain tim sifat yang kamu pilih, atau menghapusnya, dan membiarkan sifat lainnya apa adanya. Satu Urungkan membatalkannya.",
+        },
+        {
+          title: "Pindahkan semua staf.",
+          text: "Tab Staf sebuah klub memindahkan seluruh stafnya ke klub lain sekaligus, masing-masing di jabatan yang sama, dan satu Urungkan mengembalikan mereka semua.",
+        },
+        {
+          title: "Tim nasional.",
+          text: "Skuad senior tim nasional kini punya Sembuhkan semua, Inspirasi semua, dan Segarkan semua, dan tabelnya menampilkan energi, ketajaman bertanding, dan moral.",
+        },
+        {
+          title: "Kesepakatan sponsor.",
+          text: "Keuangan sebuah klub menampilkan kesepakatan sponsornya, hanya untuk dibaca: berapa yang dibayar masing-masing per musim dan secara total, masa berlakunya, dan apa yang berubah jika terdegradasi. Sejauh ini di Game Pass 0.9.2524.0.",
+        },
+        {
+          title: "Perbaikan.",
+          text: "Di beberapa karier, pemeriksaan staf gagal padahal staf terbaca dengan benar, sehingga staf hanya bisa dibaca dan penyembuhan, Kekompakan maksimal, serta Maksimalkan taktik ditolak. Sekarang lolos.",
+        },
+      ],
+      "0.5.3": [
+        {
+          title: "Pembaruan FM27 tanggal 17 November.",
+          text: "Di Windows dan macOS, Game Pass 0.9.2524.0 dan build Steam 26620374 sudah dikenali, dan keuangan klub serta taktik yang dimainkan timmu kembali terbaca di tempat yang dipindahkan pembaruan itu.",
+        },
+        {
+          title: "Tim nasional.",
+          text: "Sakelar di atas daftar klub menampilkan tim nasional putra dan putri setiap negara: skuad sebuah tim, tim mudanya (U-21, U-20, dan lainnya) beserta skuadnya, dan reputasi masing-masing, yang bisa kamu ubah.",
+        },
+        {
+          title: "Hadiah uang liga.",
+          text: "Ringkasan sebuah klub menampilkan berapa yang dibayar liganya musim ini, menurut posisi akhir dan per pertandingan, dan jumlahnya bisa diubah untuk semua klub di liga itu sampai musim berakhir.",
+        },
+        {
+          title: "Perbaikan.",
+          text: "Save yang pemain mudanya lahir setelah 2020 tidak lagi gagal dalam pemeriksaan yang dilakukan editor sebelum menulis.",
+        },
+      ],
       "0.5.2": [
         {
           title: "Klubku.",

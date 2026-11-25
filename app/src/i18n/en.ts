@@ -15,6 +15,7 @@
 import type {
   CheckKey,
   Concern,
+  EditEntity,
   Entity,
   ExportEntity,
   ExportFormat,
@@ -115,6 +116,11 @@ const checkName = (key: string | undefined) => {
 
 /** The commands' own English is kept where it names no field. */
 const errors: ErrorTexts = {
+  "team.nobodyInjured": () => "Nobody in this team is injured.",
+  "team.noCohesion": () =>
+    "The editor cannot read this team's cohesion: this version of the game has not been checked for it, or none of its players has an entry for the club.",
+  "team.noTactics": () =>
+    "The editor cannot read how well this team knows its tactic: this version of the game has not been checked for it, or the team does not play a tactic you pick.",
   "edit.unknownField": (p) => `There is no editable field “${p.field}” here.`,
   "edit.outOfRange": (p) => `${p.value} is not a valid ${field(p.field)}: it takes ${p.min} to ${p.max}.`,
   "edit.notADate": (p) => `${p.value} is not a date for ${field(p.field)}.`,
@@ -550,6 +556,10 @@ export const en = {
     "stadium.seating": "Seated capacity",
     "stadium.used": "Capacity in use",
     "stadium.expansion": "Expansion capacity",
+    // Prize money a club's league pays, which the change log keeps as a change of the club (see `leaguePrizes`).
+    "prize.win": "League prize money per win",
+    "prize.draw": "League prize money per draw",
+    "prize.loss": "League prize money per loss",
   },
 
   profile: {
@@ -1189,6 +1199,49 @@ export const en = {
     release: "Release all",
     releasing: "Releasing…",
     cancel: "Cancel",
+
+    // Moving the whole staff to another club: a button beside Release all staff, and a dialog that asks for the club
+    moveAll: "Move all staff",
+    moveAllTitle:
+      "Move every member of the club's staff to another club at once, but you and the board; a dialog asks first",
+    /** Hover text of Move all staff while none of the club's staff can be moved. */
+    moveNone: "None of this club's staff can be moved",
+    /** What Move all did, under the button; `count` is how many moved, `club` the club they joined. */
+    moved: (count: number, club: string) =>
+      count === 1 ? `1 member of staff moved to ${club}` : `${format(count)} members of staff moved to ${club}`,
+    undoMoveTitle: "Bring the moved staff back to this club, on their contracts",
+    moveTitle: "Move all staff",
+    /** The name of the search box for the club the staff move to, for assistive technology. */
+    moveSearch: "Search for the club the staff move to",
+    /** The line under the club in the dialog: before a club is picked, while the move is worked out, and then. */
+    movePick: "Choose the club the staff move to.",
+    movePlanning: "Working out who can move…",
+    movePlan: (count: number, club: string) =>
+      count === 1 ? `1 member of staff moves to ${club}` : `${format(count)} members of staff move to ${club}`,
+    moveNobody: (club: string) => `None of this club's staff can move to ${club}.`,
+    /**
+     * Why one stays when the rest move, short, beyond the reasons a release has (see `stays`); `club` is the club they
+     * move to. The hover text has the game's answer in full.
+     */
+    moveStays: {
+      managerTaken: (club: string) => `${club} has a manager`,
+      directorTaken: (club: string) => `${club} has a director of football`,
+      yourClub: (club: string) => `You manage ${club}`,
+      other: "Cannot be moved",
+    },
+    /** What the move does to each one, one line each. */
+    moveDoes: [
+      "Each one joins the new club where the job is: its medical, coaching or scouting department",
+      "Same job, wage and contract end; each contract is dated from the game's date",
+      "A manager or a director of football joins only where the new club's place is empty; a place left here stays " +
+        "empty, for the club to fill",
+      "You, the board and those the editor cannot move stay",
+      "Listed under Changes, where one undo brings them all back to this club",
+    ],
+    /** In the dialog's foot: nothing changes in the game until Move all. */
+    moveHint: "Nothing changes in the game until you press Move all.",
+    move: "Move all",
+    moving: "Moving…",
   },
 
   /** The club list, with the sidebar entry and the status-line count that go with it. */
@@ -1238,6 +1291,335 @@ export const en = {
       minReputation: "Lowest reputation",
       maxReputation: "Highest reputation",
     },
+  },
+  /** The Clubs tab's national teams: each nation's men's and women's team, its senior team's squad and reputation. */
+  national: {
+    /** The button of the Clubs tab's switch that lists them, and the palette's command to go there. */
+    nav: "National teams",
+    /** The name of the Clubs tab's switch between the clubs and the national teams, for assistive technology. */
+    switchLabel: "Clubs or national teams",
+    search: "Search nations by name, code or UID",
+    summary: (total: number, shown: number) =>
+      total > shown ? `${format(total)} national teams · showing the top ${shown} by reputation` : `${format(total)} national teams`,
+    /** The message under an empty table; `filtered` is whether a filter is in effect. */
+    empty: (query: string, filtered: boolean) => {
+      if (query === "") {
+        return filtered ? "No national teams match this filter." : "No national teams found.";
+      }
+      return filtered ? `No national teams match “${query}” with this filter.` : `No national teams match “${query}”.`;
+    },
+    /** The small tag on a women's team. */
+    women: "Women",
+    columns: {
+      name: "Nation",
+      code: "Code",
+      reputation: "Reputation",
+      players: "Players",
+      uid: "UID",
+    },
+    filters: {
+      /** The label of the select of which teams to show. */
+      kind: "Teams to show",
+      all: "All teams",
+      men: "Men's teams",
+      women: "Women's teams",
+    },
+    /** In the header of a profile, by the name. */
+    womensTeam: "Women's national team",
+    mensTeam: "Men's national team",
+    reputationShort: "REP",
+    reputationTitle: "Reputation of the senior team, from 0 to 10,000",
+    /**
+     * The game's names of a nation's teams by the code of their kind, as its national team screens name them; a kind
+     * missing here is named by `teamType`. Kind 0 is the senior team.
+     */
+    teamKinds: { 0: "Senior team", 9: "Under 23", 10: "Under 21", 18: "Under 20", 11: "Under 19", 12: "Under 18" } as Partial<Record<number, string>>,
+    /** A team of a kind the editor has no name for: the game's code for it. */
+    teamType: (kind: number) => `Type ${kind}`,
+    /** The name of the group of buttons that picks one of the nation's teams, for assistive technology. */
+    teamsLabel: "Teams of this nation",
+    /** The name of the reputation of a team other than the senior one, in the Changes view; `team` is its name. */
+    teamReputation: (team: string) => `Reputation (${team})`,
+    /** Hover text of the reputation of the team picked, other than the senior one. */
+    teamReputationTitle: "Reputation of this team, from 0 to 10,000",
+    /** Over the squad; `team` is the name of the team picked and `count` how many players it lists. */
+    squadHeading: (team: string, count: number) => `${team}: ${format(count)} ${count === 1 ? "player" : "players"}`,
+    /** The name of the squad table for assistive technology; `team` is the name of the team picked. */
+    squadLabel: (team: string) => `Players of the national team: ${team}`,
+    squadNote: "The players the game lists for this team, in its order. Calling players up, captains and the manager's contract are not edited here.",
+    /** Beside Heal all, Inspire all and Refresh all, which the senior team has: whom they cover, and where undoing is. */
+    actionsHint: "The actions cover every player the senior team lists. Undo is in the Changes view as well.",
+    /** For a nation the game keeps no team for. */
+    noTeams: "The game keeps no teams for this one, so there is no squad or reputation to show.",
+    reading: "Reading the squad…",
+    noPlayers: "The game lists no players for this team.",
+    /** Where the tab cannot show national teams: why, for a version of the game the editor has not been checked with. */
+    unavailableTitle: "National teams are not available on this version of the game",
+    unavailableBuild: "Nobody has found yet where this version of the game keeps its national teams, so the editor shows none rather than read the wrong memory.",
+    unavailableUnreadable: "The editor looked where it expects the national teams on this version of the game, but what it found does not read as the game's, so it shows none.",
+  },
+
+  /**
+   * The Prize money tab: the competitions whose stages pay prize money, what each pays by final position and per match.
+   * It only reads; the amounts are kept in pounds and shown in the chosen currency.
+   */
+  leaguePrizes: {
+    /** The heading of the group in a club's Overview, under its finances. */
+    title: "League prize money",
+    /** Under the heading: the league and its nation. */
+    league: (league: string) => `What ${league} pays this season`,
+    /** While the amounts are read: the editor reads all of the game's memory once. */
+    reading: "Reading the league's prize money from the game… The first time this can take half a minute or more.",
+    readAgain: "Read again",
+    readAgainTitle: "Read the amounts from the game again: a stage that has started since may pay too",
+    /** When the club's league pays nothing the editor reads. */
+    paysNothing: "The club's league pays no prize money by final position or per match this season.",
+    /** The heading of one stage of the league. */
+    stageStarted: "Stage being played",
+    stageFuture: "Stage not started yet",
+    /** Under a stage's heading, when several of its groups (or stages) pay the same. */
+    alike: (count: number) => `The same amounts in ${format(count)} groups or stages`,
+    byPosition: "By final position",
+    /** A row of the list by position. */
+    place: (place: number) => `${format(place)}.`,
+    perMatch: "Per match",
+    win: "Per win",
+    draw: "Per draw",
+    loss: "Per loss",
+    noList: "Nothing by final position.",
+    noPerMatch: "Nothing per match.",
+    /** Under the amounts. */
+    note: "What knockout rounds pay, such as a final's winner and loser, and a competition's participation fee are not read yet.",
+    /** Where the app cannot show prize money: why. */
+    unavailableBuild: "Nobody has checked yet where this version of the game keeps the prize money, so the editor shows none rather than read the wrong memory.",
+    unavailableUnreadable: "The editor looked for the prize money where it expects it on this version of the game, but what it found does not read as the game's, so it shows none.",
+    /** The button that turns a stage's amounts into inputs. */
+    edit: "Change amounts",
+    editTitle: "Change what this stage of the league pays, for every club in it",
+    save: "Save amounts",
+    saving: "Saving…",
+    cancel: "Cancel",
+    /** Under the inputs, and in the (i) beside the button. */
+    everyClub: (league: string) =>
+      `This changes what ${league} pays every club in it, not this club alone. The game keeps it in the save, but only for this season: it sets the next season up with its own amounts again. Undo in Changes puts the old amounts back.`,
+    infoLabel: "How a change of the prize money lasts",
+    /** Under an input that does not hold an amount the editor writes. */
+    invalid: (most: string) => `Enter a whole amount from 0 to ${most}.`,
+    /** Under the inputs, when every amount of the stage would be nothing. */
+    allNothing: "A stage that pays nothing at all is not listed any more: leave at least one amount above nothing.",
+    /** What the Changes view calls a change of the amount for a final position. */
+    placeField: (place: number) => `League prize money for place ${format(place)}`,
+    /** In the Changes view, under a change of the prize money: the league, and how many of its groups it changed. */
+    changedIn: (league: string, groups: number) =>
+      groups > 1 ? `For every club in ${league}, in ${format(groups)} groups` : `For every club in ${league}`,
+  },
+
+  /**
+   * A club's sponsorship deals, in its finances: each deal by the name the game's Sponsorship screen gives its kind, what
+   * it pays per season and in all, its term and the change a relegation (or a promotion) brings. It only reads; the
+   * amounts are kept in pounds and shown in the chosen currency.
+   */
+  sponsorships: {
+    /** The heading of the group in a club's Overview, under its finances. */
+    title: "Sponsorship deals",
+    reading: "Reading the club's sponsorship deals…",
+    /** When the club holds no deal. */
+    none: "The club has no sponsorship deals.",
+    perSeason: "Per season",
+    total: "Total value",
+    term: "Term",
+    /** The length of a deal, as the game's screen counts it. */
+    years: (count: number) => (count === 1 ? "1 year" : `${format(count)} years`),
+    /** The name of a kind the game's screen is not known to name here. */
+    unnamed: (kind: number) => `Type ${format(kind)}`,
+    unnamedTitle: "Nobody has matched this kind of deal to a name on the game's screen yet, and the screen may not list it.",
+    /** A badge on a deal that ended before the game's date. */
+    ended: "Ended",
+    endedTitle: "The deal ended before the game's date. The game's Sponsorship screen no longer lists it.",
+    /** What a deal's percentage does: on relegation, and for a kit manufacturer on promotion. */
+    falls: (percent: number) => `Falls by ${format(percent)}% on relegation`,
+    rises: (percent: number) => `Rises by ${format(percent)}% on promotion to the top division`,
+    /** Under the deals. */
+    note: "Read only. These are the amounts the game keeps for each deal. Its Sponsorship screen lists the deals that have not ended.",
+    /** Where the app cannot show the deals: why. */
+    unavailableBuild: "Nobody has checked yet where this version of the game keeps the sponsorship deals, so the editor shows none rather than read the wrong memory.",
+    unavailableUnreadable: "The editor looked for the sponsorship deals where it expects them on this version of the game, but what it found does not read as the game's, so it shows none.",
+  },
+
+  /**
+   * The Competitions tab: the competitions that have squad rules, and beside the list the rules of the one picked, this
+   * season's and next season's in an area each: how many players of a kind a squad may register or a team may pick.
+   * While the game can be written to, the counts can be changed.
+   */
+  competitions: {
+    /** The tab in the masthead, and the palette's command to go there. */
+    nav: "Competitions",
+    search: "Search competitions by name, nation or UID",
+    summary: (total: number, shown: number) =>
+      total > shown ? `${format(shown)} of ${format(total)} competitions` : `${format(total)} competitions`,
+    /** The message under an empty table; `filtered` is whether a nation is picked. */
+    empty: (query: string, filtered: boolean) => {
+      if (query === "") {
+        return filtered ? "No competitions of this nation have squad rules." : "No competitions with squad rules found.";
+      }
+      return filtered ? `No competitions match “${query}” in this nation.` : `No competitions match “${query}”.`;
+    },
+    /** While the rules are read: the editor reads all of the game's memory once. */
+    reading: "Reading the competitions' squad rules from the game… This takes a few seconds.",
+    readAgain: "Read again",
+    readAgainTitle: "Read the rules from the game again",
+    /** Under the list. */
+    listNote: "Competitions that have no squad rules are not listed.",
+    /** Where the app cannot show the rules: the heading, and why. */
+    unavailableTitle: "No squad rules to show",
+    unavailableBuild: "Nobody has checked yet where this version of the game keeps the competitions' squad rules, so the editor shows none rather than read the wrong memory.",
+    unavailableUnreadable: "The editor looked for the squad rules where it expects them on this version of the game, but what it found does not read as the game's, so it shows none.",
+    columns: {
+      name: "Competition",
+      nation: "Nation",
+      level: "Level",
+      rules: "Rules",
+      uid: "UID",
+    },
+    /** In the Level column: the top division is level 1. */
+    level: (level: number) => format(level),
+    /** In the Rules column: how many rules this season, and next season when its list differs in length. */
+    rulesCount: (current: number, next: number | null) =>
+      next === null || next === current ? format(current) : `${format(current)} · ${format(next)}`,
+    rulesCountTitle: "Squad rules this season, and next season where it has another number of them",
+    /** In the place of a nation, for a continent's competition, and in the filter. */
+    international: "International",
+    filters: {
+      nation: "Nation",
+      allNations: "All nations",
+    },
+    /** The heading of the panel's body, and the line under it. */
+    title: "Squad rules",
+    intro: "How many players of a kind a squad may register, or a team may pick for a match, in this competition. Who counts as foreign or home-grown is the game's own to say.",
+    /** The headings of the two areas, and beside each the year the season begins in. */
+    seasons: { current: "This season", next: "Next season" },
+    began: (year: number) => `began in ${year}`,
+    begins: (year: number) => `begins in ${year}`,
+    /** In an area with no rules, and in next season's when the game holds no list for it. */
+    noRules: "No squad rules.",
+    noNext: "The game holds no rules for next season.",
+    ruleColumns: {
+      rule: "Rule",
+      where: "Counted in",
+      limit: "Limit",
+      value: "Players",
+    },
+    atMost: "At most",
+    atLeast: "At least",
+    /** Where a rule counts players. */
+    scopes: {
+      squad: "Squad",
+      matchSquad: "Match squad",
+      eleven: "Eleven",
+      startingEleven: "Starting eleven",
+      bench: "Bench",
+    },
+    /** Whom a rule counts, by the game's key for its kind; the ages a kind names are given. */
+    who: {
+      squadSize: "Players in the squad",
+      foreign: "Foreign players",
+      foreignExceptAsian: "Foreign players, Asian ones aside",
+      foreignGoalkeepers: "Foreign goalkeepers",
+      nonEu: "Non-EU players",
+      domestic: "Domestic players",
+      domesticGoalkeepers: "Domestic goalkeepers",
+      goalkeepers: "Goalkeepers",
+      outfield: "Outfield players",
+      nonHomegrown: "Players who are not home-grown",
+      youthContract: "Players on youth contracts",
+      fullTime: "Players on full-time contracts",
+      amateur: "Amateur players",
+      youthOrAmateur: "Youth or amateur players",
+      trialists: "Trialists",
+      loans: "Loan players",
+      internationals: "International players",
+      otherTeam: "Players registered for another team",
+      firstTeam: "Players registered for the first team",
+      over: (age: number) => `Players over ${format(age)}`,
+      under: (age: number) => `Players under ${format(age)}`,
+      domesticUnder: (age: number) => `Domestic players under ${format(age)}`,
+      foreignOver: (age: number) => `Foreign players over ${format(age)}`,
+      goalkeepersOver: (age: number) => `Goalkeepers over ${format(age)}`,
+      outfieldOver: (age: number) => `Outfield players over ${format(age)}`,
+      /** Trained at the club, in the nation, or at either, between two ages. */
+      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number) => {
+        const ages = `trained at ${format(fromAge)}–${format(toAge)}`;
+        if (from === "club") {
+          return `Home-grown at the club (${ages})`;
+        }
+        return from === "nation" ? `Home-grown in the nation (${ages})` : `Home-grown at the club or in the nation (${ages})`;
+      },
+      /** The same in the nation, for players under an age. */
+      homegrownUnder: (age: number, fromAge: number, toAge: number) =>
+        `Under-${format(age)}s home-grown in the nation (trained at ${format(fromAge)}–${format(toAge)})`,
+    },
+    /** A rule of a kind the game gives no name. */
+    unnamedKind: (kind: number) => `Rule of kind ${format(kind)}`,
+    /** The hover text of a rule's name: the game's own key for the kind. */
+    gameKey: (key: string) => `The game's name for this rule: ${key}`,
+    /** The small tag under a rule that holds for some teams, or under a condition of the game's. */
+    teamsFrom: (competition: string) => `Teams from ${competition}`,
+    teamsFromUnknown: "Teams from another division",
+    condition: (code: string) => `Conditional (${code})`,
+    conditionTitle: "The game applies this rule under a condition of its own, which the editor does not explain yet.",
+    /** The years the nation's rules give a rule, where they give any. */
+    years: (from: number | null, to: number | null) => {
+      if (from !== null && to !== null) {
+        return from === to ? `${from}` : `${from}–${to}`;
+      }
+      return from !== null ? `from ${from}` : `until ${to}`;
+    },
+    yearsTitle: "The seasons the nation's rules give this rule for, by the year a season begins in",
+    /** In the place of an input, for a rule the editor leaves alone, and why. */
+    leftAlone: "Left alone",
+    notSavedTitle: "The nation's rules as a save keeps them hold no such rule, so a change would be gone when the save is loaded: the editor leaves it alone.",
+    notACountTitle: "An amount of money, not a count of players: the editor leaves it alone.",
+    /** Over the areas, when the editor changes none of the competition's rules: why, and that no date changes it. */
+    noneChangeable: "These rules cannot be changed yet, at any date: the editor changes a rule only where it finds it in the rules the save keeps, so that the change is still there when the save is loaded, and it has not found this competition's there. So far that goes for the women's leagues, Major League Soccer and a few cups.",
+    /**
+     * In the place of `lasts`, for a competition whose rules the game keeps in no record (UEFA's Champions League): the
+     * editor holds a change of them. The small tag under a rule it holds, and the tag's hover text with the game's own
+     * count.
+     */
+    unsavedNote: "The game keeps this competition's rules in no save: it makes them itself each time it loads one, and again for each new season. So the editor holds a change here: it writes it to the running game, remembers it for this career, and writes it again whenever it connects or reads the data again. After loading a save, connect the editor (or press Reload data) once for the change to be back. Undo in Changes lets go of it.",
+    heldTag: "Held",
+    heldTitle: (original: number) => `The editor holds this count and writes it again whenever it reads the game. The game's own is ${format(original)}.`,
+    /** Under a rule whose count in the save's rules is another than the list's. */
+    savedDiffers: (value: number) => `The save's rules hold ${format(value)}`,
+    savedDiffersTitle: "The game plays by the list, and makes the list from the save's rules when it loads the save. Saving a change here sets both.",
+    /** The button that turns the counts into inputs, and the ones under them. */
+    edit: "Change rules",
+    editTitle: "Change the counts of this competition's squad rules",
+    save: "Save rules",
+    saving: "Saving…",
+    cancel: "Cancel",
+    /** Under an input that does not hold a count the editor writes. */
+    invalid: (most: number) => `Enter a whole number from 0 to ${format(most)}.`,
+    /** Over the areas, when other competitions are played under the same lists: their names. */
+    shared: (names: string) => `These rules are also those of ${names}: a change is theirs too.`,
+    /**
+     * Under each area: how long a change of it holds, and when the game shows it. `turn` is the day the nation's seasons
+     * turn on ("20 June") where its rules give one. Seen over a turn of the season: this season's change is gone with
+     * it, next season's becomes this season's and stays, unless the nation has another rule (the Süper Lig's on
+     * foreign players over 24 from 2028) or another file of rules (England's from 2028) for a later season.
+     */
+    currentNote: (turn: string | null) =>
+      `A change here holds for the rest of this season${turn === null ? "" : `, which turns on ${turn}`}. The game counts squads against it at once; its own screens show it once a day has passed.`,
+    nextNote: (turn: string | null) =>
+      `A change here becomes this season's rule when the season turns${turn === null ? "" : ` on ${turn}`}, and stays for the seasons after unless the game has rules of its own for a later one. The game's Next Season page shows it at once.`,
+    /** Under the areas, and in the (i) beside the button. */
+    lasts: "A change is written to the list the game plays by and to the nation's rules the save keeps, so it is there again when the save is loaded. A change of this season's rule ends when the season turns: next season's rules take its place. Undo in Changes puts the old count back.",
+    infoLabel: "How a change of a squad rule lasts",
+    /** What the Changes view calls a change of a rule: the season, and the rule. */
+    ruleField: (season: string, rule: string) => `Squad rule, ${season.toLowerCase()}: ${rule}`,
+    /** In the Changes view, under a change of a rule: how many other competitions it is for too. */
+    alsoFor: (count: number) =>
+      count === 1 ? "Also for 1 other competition under the same rules" : `Also for ${format(count)} other competitions under the same rules`,
   },
 
   /** The app around the lists: the sidebar, the status line and the connect panel. */
@@ -1483,6 +1865,16 @@ export const en = {
     failed: "Could not check for updates.",
   },
 
+  /** Once, after a few starts: the note in the top right corner that asks for a star on GitHub (see `StarRequest`). */
+  star: {
+    title: "Enjoying FMLibreEditor?",
+    text: "A star on GitHub helps it reach more players and grow faster.",
+    /** Opens the project's page on GitHub, where the star is; the note does not come back. */
+    star: "Star on GitHub",
+    /** Puts the note away for good. */
+    dismiss: "No thanks",
+  },
+
   /** Editing a person or a club: the Edit button, the inputs, and the footer under the profile. */
   edit: {
     /** A nation field's value whose name the app has not read: one no one in the lists belongs to. */
@@ -1588,6 +1980,8 @@ export const en = {
     released: (name: string) => `${name} released`,
     /** Under a transfer that had a fee: the amount, written out. */
     fee: (amount: string) => `Fee ${amount}`,
+    /** Under a transfer arranged for the game to make: the day it moves him (and pays the fee). */
+    arranged: (date: string) => `The game makes the move on ${date}`,
     /** Under a recall from loan that took the loan's option to buy away, which its undo writes back. */
     optionRemoved: (amount: string) => `Option to buy (${amount}) taken away`,
     /** What a heal changed, in the place of its values: `count` is how many injuries the player had. */
@@ -1611,7 +2005,13 @@ export const en = {
       status: "Status",
     },
     /** The small tag after a name. */
-    kinds: { player: "Player", staff: "Staff", club: "Club" } satisfies Record<Entity, string>,
+    kinds: {
+      player: "Player",
+      staff: "Staff",
+      club: "Club",
+      nationalTeam: "National team",
+      competition: "Competition",
+    } satisfies Record<EditEntity, string>,
     /** Hover text of a change of an attribute: the values as stored; `change` is from `valueChange`. */
     stored: (change: string) => `stored ${change}`,
     undone: (time: string) => `Undone at ${time}`,
@@ -1947,11 +2347,43 @@ export const en = {
     from: "From",
     to: "To",
 
-    // The switch at the top of the dialog: a move to a club, or a swap with one of its players.
+    // The switch at the top of the dialog: a transfer the game makes the next day, a move to a club now, or a swap with
+    // one of its players.
     /** Its name for assistive technology. */
-    modeLabel: "Transfer or swap",
-    modeMove: "Transfer to a club",
+    modeLabel: "Transfer, move now or swap",
+    modeArrange: "Transfer",
+    modeMove: "Move now",
     modeSwap: "Swap with a player",
+    /** Under the switch: what each of the first two does, and why Transfer is missing where it is. */
+    arrangeNote:
+      "The game makes the transfer on its next day, as it makes its own: his history keeps this season's matches " +
+      "with his old club, lists the new club with the fee, and the game pays the fee.",
+    moveNote:
+      "The editor moves him at once. The game's history does not list it: this season shows under the new club, " +
+      "with no fee.",
+    arrangeUnavailable:
+      "This version of the game, or this system, does not let the editor arrange a transfer for the game to make: " +
+      "Move now moves him at once.",
+
+    // A transfer the game makes the next day
+    /** While the plan is worked out: the first time, finding the game's transfers takes a few seconds. */
+    arrangeChecking: "Checking the transfer… the first time, finding the game's transfers takes a few seconds.",
+    /** The day the game makes the move, in the plan. */
+    movesOn: (date: string) => `The game makes the move on ${date}`,
+    /** The fee in the plan: the game pays it on the day. */
+    arrangeFee: (amount: string) => `Fee ${amount}, paid by the game on the day`,
+    /** The contract in the plan: the wage per week and the end date, written out. */
+    arrangeContract: (wage: string, expires: string) => `Contract: ${wage} a week, until ${expires}`,
+    /** What arranging the transfer does, one line each, in the place of `does`. */
+    arrangeDoes: [
+      "Agreed now: the game makes the move when it reaches its next day",
+      "His history keeps this season's matches with his old club, and lists the new club with the fee",
+      "The game pays the fee on the day, as it pays for its own transfers",
+      "Contract with the new club from that day; wage and contract end change only if you set new ones",
+      "Listed under Changes, where one undo takes it back until the day",
+    ],
+    /** The button of the foot. */
+    arrangeButton: "Arrange transfer",
 
     // Choosing the club
     /** The name of the search box, and of the list of clubs under it, for assistive technology. */
@@ -2148,6 +2580,9 @@ export const en = {
     // The foot
     /** Nothing changes in the game until Transfer, or Swap. */
     hint: "Nothing changes in the game until you press Transfer.",
+    /** The same for a transfer arranged for the game, and for a player moved now. */
+    arrangeHint: "Nothing changes in the game until you press Arrange transfer.",
+    moveNowHint: "Nothing changes in the game until you press Move now.",
     move: "Transfer",
     moving: "Transferring…",
     cancel: "Cancel",
@@ -2387,6 +2822,24 @@ export const en = {
     cancel: "Cancel",
   },
 
+  /** Batch traits: the dialog of a club's Squad tab that adds or removes traits for every player of a team. */
+  batchTraits: {
+    title: "Batch team traits",
+    addMode: "+ Add to squad",
+    removeMode: "- Remove from squad",
+    addHint: "Applies selected traits to players in this team who don't have them. Existing traits are preserved.",
+    removeHint: "Removes selected traits from players in this team who have them. Other traits are left untouched.",
+    noneSelected: "No traits selected in this mode",
+    selectedCount: (count: number) => (count === 1 ? "1 trait selected" : `${format(count)} traits selected`),
+    deselectAll: "Deselect all",
+    oppositeModeNote: "Selected in opposite mode",
+    applyNote: (players: number) => `Applies to ${format(players)} players · Can be undone in 1 click`,
+    emptySquad: (players: number) => `Squad of ${format(players)} players`,
+    cancel: "Cancel",
+    apply: "Apply",
+    applying: "Applying…",
+  },
+
   /**
    * A club's squad: the tab of the club profile that lists the players of each of its teams, with the actions on a
    * whole team and the captains.
@@ -2458,9 +2911,51 @@ export const en = {
         : `${format(count)} players do not train (as when injured): their history of training stays as it is`,
     refreshAll: "Refresh all",
     refreshAllTitle: "Set the energy and match sharpness of every player in this team to 100%, and rest them fully (jadedness -500)",
+    batchTraits: "Batch traits",
+    batchTraitsTitle: "Add or remove preferred moves for players in this team",
     maxAll: "Max attributes",
     maxAllTitle:
       "Set every attribute of every player in this team to its best: 20, and 1 for injury proneness and dirtiness",
+    atItsBest: "Team at its best",
+    atItsBestTitle:
+      "Heal all, Inspire all, Refresh all, Max cohesion and Max tactics in one press, which one Undo takes back. " +
+      "Attributes and bans stay as they are. A step that cannot run, such as Heal all while nobody is injured, is " +
+      "skipped, and the result says so. The areas of the tactic fall again as the training ages, after some six weeks, " +
+      "and another tactic needs another press. The game shows the changes once it moves on: press Continue in the game",
+    /** After Team at its best or Destroy: a step it left out, by its name, and why. */
+    atItsBestSkipped: (step: string, reason: string) => `${step} skipped: ${reason}`,
+    /** The red button that takes the team to its worst, after asking (see `destroyDialog`). */
+    destroy: "Destroy",
+    destroyTitle:
+      "Take every player in this team to his worst: morale and happiness, energy, match sharpness and jadedness, " +
+      "cohesion with the club and, where you pick the team's tactic, how well he knows it. Nothing is made better " +
+      "than it is; attributes, injuries and bans stay. It asks first, and one Undo takes it all back",
+    /** The names of Destroy's steps, for one it left out (see `atItsBestSkipped`). */
+    destroySteps: {
+      demoralize: "Morale and happiness",
+      exhaust: "Energy and sharpness",
+      minCohesion: "Cohesion",
+      minTactics: "Tactics",
+    },
+    /** The menu with the actions on the whole team one at a time: Heal all to Max tactics. */
+    moreActions: "More actions",
+    moreActionsTitle: "The actions on the whole team, one at a time",
+    /** Destroy's question, asked before anything is written. */
+    destroyDialog: {
+      title: "Destroy this team?",
+      doesHeading: "For every player in the list, those out on loan too",
+      does: [
+        "Morale to 1, the lowest; happiness and playing time happiness to -100",
+        "Energy to 0%, match sharpness to 35% and jadedness to 1000",
+        "Cohesion with the club to 1, for those who have it",
+        "How well he knows the tactic to its least, where you pick the team's tactic",
+      ],
+      keeps: "No value is made better than it is. Attributes, injuries and bans stay as they are.",
+      /** When a manager of the user's runs the club. */
+      ownClub: "This is a team of your own club.",
+      hint: "One Undo takes it all back, before the game moves on.",
+      cancel: "Cancel",
+    },
     /** Beside the buttons: whom they cover, and where undoing is. */
     hint: "The actions cover every player in the list, those out on loan too. Undo is in the Changes view as well.",
 
@@ -3351,6 +3846,44 @@ export const en = {
   },
 
   /**
+   * A player's development, from the records the app keeps of a career (`PlayerProgress`): the Development tab of his
+   * profile, the note under his abilities in its header, and the change beside an ability in a squad's table.
+   */
+  progress: {
+    /** The name of the profile's tabs, and the two tabs. */
+    tabsLabel: "Sections of the player's profile",
+    tabs: { overview: "Profile", progress: "Development" },
+    /** Hover text of the Development tab while the player is edited. */
+    lockedWhileEdited: "Finish editing to open this tab",
+    /** Hover text of the note under the abilities, under what changed. */
+    openTab: "Open the Development tab",
+    loading: "Reading the records…",
+    failed: (reason: string) => `Could not read the records: ${reason}`,
+    /** After a change: "+6 since 1 Jul 2026". `date` is a date as the language writes it. */
+    since: (date: string) => `since ${date}`,
+    /** A change in words, for hover texts and screen readers: "120 → 126 since 1 Jul 2026". */
+    change: (from: string, to: string, date: string) => `${from} → ${to} since ${date}`,
+    /** The periods to look back over, where the records reach back far enough for a choice. */
+    rangeLabel: "Period",
+    ranges: { quarter: "3 months", year: "1 year", all: "All" },
+    /** How many records there are of the player, and the date of the first. */
+    recorded: (count: number, first: string) => `Records: ${count} · first on ${first}`,
+    /** The headings: current and potential ability over time, the transfer value, and the attributes. */
+    abilityTitle: "Ability",
+    valueTitle: "Value",
+    attributesTitle: "Attributes that changed",
+    noAttributeChanges: (date: string) => `No attribute has changed since ${date}.`,
+    /** With no record before today's: how the records come about. */
+    emptyTitle: "Nothing to compare with yet",
+    emptyText:
+      "The app notes every player's abilities, value and attributes about once a week of the game's time, whenever it reads the game's data. Play on, read the data again, and how this player develops shows here.",
+    /** Where the app keeps no records: a save without a manager of the user's, or data that fails the checks. */
+    offTitle: "No records for this save",
+    offText:
+      "The app keeps records for a save with a manager of yours, on a version of the game whose data passes its checks.",
+  },
+
+  /**
    * The command palette (`CommandPalette`): one box that finds players, staff, clubs and the app's commands. The
    * keyboard shortcuts (`shortcuts.ts`) take their key names from here.
    */
@@ -3604,6 +4137,54 @@ export const en = {
      * the dialog shows it in English. A release adds its version here (see docs/DEVELOPING.md).
      */
     versions: {
+      "0.5.4": [
+        {
+          title: "Transfers in the player's history.",
+          text: "Transfer, now the first choice when you move a player, arranges the move for the game's next day. The game makes it as one of its own: it pays the fee and keeps the move in his career history, with this season's matches at his old club in a row of their own. Move now still moves him at once.",
+        },
+        {
+          title: "Team at its best, and Destroy.",
+          text: "In a club's Squad tab, one press heals, inspires and refreshes the whole team and takes its cohesion and tactic to the top; Destroy, after a question, does the opposite. One Undo takes either back, and the single actions are under More actions.",
+        },
+        {
+          title: "Batch traits.",
+          text: "Under More actions in a club's Squad tab, Batch traits gives every player of the team the traits you pick, or takes them away, and leaves the rest of their traits as they are. One Undo takes it back.",
+        },
+        {
+          title: "Move all staff.",
+          text: "A club's Staff tab moves its whole staff to another club at once, each in the same job, and one Undo brings them all back.",
+        },
+        {
+          title: "National teams.",
+          text: "A national team's senior squad gets Heal all, Inspire all and Refresh all, and its table shows energy, sharpness and morale.",
+        },
+        {
+          title: "Sponsorship deals.",
+          text: "A club's finances list its sponsorship deals, read only: what each pays per season and in all, its term, and what a relegation changes. On Game Pass 0.9.2524.0 so far.",
+        },
+        {
+          title: "Fix.",
+          text: "On some careers the staff check failed although the staff read right, which left staff read-only and refused healing, Max cohesion and Max tactics. It now passes.",
+        },
+      ],
+      "0.5.3": [
+        {
+          title: "FM27's update of 17 November.",
+          text: "On Windows and macOS, Game Pass 0.9.2524.0 and Steam build 26620374 are known builds, and the clubs' finances and the tactic your team plays are read again where the update moved them.",
+        },
+        {
+          title: "National teams.",
+          text: "The switch over the club list shows every nation's men's and women's teams: a team's squad, its youth teams (Under 21, Under 20 and the others) with theirs, and the reputation of each, which you can edit.",
+        },
+        {
+          title: "League prize money.",
+          text: "A club's overview shows what its league pays this season, by final position and per match, and the amounts can be changed for every club in the league until the season ends.",
+        },
+        {
+          title: "Fix.",
+          text: "A save whose youth players were born after 2020 no longer fails the check the editor makes before it writes.",
+        },
+      ],
       "0.5.2": [
         {
           title: "My club.",

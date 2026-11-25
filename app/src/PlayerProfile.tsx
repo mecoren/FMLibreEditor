@@ -12,7 +12,15 @@ import { keepPlaying } from "./editing";
 import { FavoriteButton } from "./FavoriteButton";
 import { describeError, formatDate, formatNumber, formatMoney } from "./format";
 import { GrowthButton } from "./GrowthButton";
-import { ATTRIBUTE_LABELS, editText, nameCities, playerPagesText, profileText, type AttributeKey } from "./labels";
+import {
+  ATTRIBUTE_LABELS,
+  editText,
+  nameCities,
+  playerPagesText,
+  profileText,
+  progressText,
+  type AttributeKey,
+} from "./labels";
 import { MedicalGroup } from "./MedicalGroup";
 import { MoveButton } from "./MoveDialog";
 import { ClubLogo, NationFlag, PersonFace, PICTURE_SIZE, WithPicture } from "./Picture";
@@ -20,6 +28,8 @@ import { PlayerAboutPage, PlayerCareerPage, PlayerMilestonesPage } from "./Playe
 import { FEET, GOALKEEPING, HIDDEN, isGoalkeeper, MENTAL, PHYSICAL, TECHNICAL } from "./playerAttributes";
 import { PositionFreeze, PositionPitch, PositionRatings } from "./PositionPitch";
 import { PermanentDialog } from "./PermanentDialog";
+import { AbilityTrend, changeTitle, ProgressTab } from "./PlayerProgress";
+import { attributeChanges, DEFAULT_RANGE, referenceOf, type Change } from "./progress";
 import { RecallDialog } from "./RecallDialog";
 import { RenameButton } from "./NamesDialog";
 import { ReleaseButton } from "./ReleaseDialog";
@@ -49,6 +59,7 @@ import type {
   FutureTransfer,
   LoanDetails,
   PlayerDetails,
+  PlayerProgress,
   PlayerSummary,
 } from "./types";
 import { ComparisonContext, type Comparison } from "./useComparison";
@@ -56,16 +67,31 @@ import { FavoritesContext } from "./useFavorites";
 import { EditorContext, useEditableField, useEditSession, useProfileEditing } from "./useProfileEditing";
 
 /**
- * The pages of a profile under its head: what the editor reads of him, his profile as FM prints it, and his seasons and
- * milestones, which the editor does not read yet (see `PlayerPages`).
+ * The pages of a profile under its head: what the editor reads of him, how he developed (see `PlayerProgress`), his
+ * profile as FM prints it, and his seasons and milestones, which the editor does not read yet (see `PlayerPages`).
  */
-export type PlayerTab = "overview" | "about" | "career" | "milestones";
+export type PlayerTab = "overview" | "progress" | "about" | "career" | "milestones";
 
-const PAGES: readonly PlayerTab[] = ["overview", "about", "career", "milestones"];
+const PAGES: readonly PlayerTab[] = ["overview", "progress", "about", "career", "milestones"];
+
+/**
+ * What each page is called in the list of them. The overview keeps the name the pages give it, since the profile FM
+ * prints is the "Profile" page; the Development page is the name the app gives the records of a career.
+ */
+const TAB_LABELS: Record<PlayerTab, string> = {
+  overview: playerPagesText.tabs.overview,
+  progress: progressText.tabs.progress,
+  about: playerPagesText.tabs.about,
+  career: playerPagesText.tabs.career,
+  milestones: playerPagesText.tabs.milestones,
+};
 
 /** A page by the value a tab carries; a value that names none is the overview. */
 const readTab = (value: string): PlayerTab =>
-  value === "about" || value === "career" || value === "milestones" ? value : "overview";
+  value === "progress" || value === "about" || value === "career" || value === "milestones" ? value : "overview";
+
+/** The page the profile last shown was on: the next player opens on it too, as the next club does on a club's tab. */
+let lastTab: PlayerTab = "overview";
 
 interface PlayerProfileProps {
   /** The row that was picked; its fields fill the header while the full profile loads. */
@@ -150,15 +176,19 @@ export function PlayerPage({ player, version, onClose }: Omit<PlayerProfileProps
 /** The profile of one player. Mount it with `key={uid}` so a new player starts at the top. */
 export function PlayerProfile({ player, version, onClose, comparison, modal, page }: PlayerProfileProps) {
   const loaded = useProfileDetails<PlayerDetails>("player_details", player.uid, version);
+  // The records the app keeps of the career: read by themselves, so that the profile does not wait for them.
+  const progress = useProfileDetails<PlayerProgress>("player_progress", player.uid, version);
   // The marks the user made; null outside the connected app, which has none to change.
   const favorites = useContext(FavoritesContext);
   const editing = useProfileEditing("player", player.uid);
-  const details = loaded?.details;
-  const info = details ?? player;
-  // The page on show, the overview until another is picked. It stays with the profile rather than with the list that
-  // named him, as a club's tab does: a player is opened from a table, a page of a squad and the marks of the Me page.
-  const [tab, setTab] = useState<PlayerTab>("overview");
   const base = useId();
+  // The page on show, the overview until another is picked. The next player opens on it rather than on the overview,
+  // as a club's tab does: a player is opened from a table, a page of a squad and the marks of the Me page.
+  const [tab, setTab] = useState<PlayerTab>(lastTab);
+  const select = (next: PlayerTab) => {
+    lastTab = next;
+    setTab(next);
+  };
   // What he is edited in is the overview, where the inputs are: the other pages wait for the edit to be done, as a
   // club's Squad tab does.
   const locked = editing.stage !== "view";
@@ -169,6 +199,8 @@ export function PlayerProfile({ player, version, onClose, comparison, modal, pag
   }, [locked, tab]);
   const shown = locked ? "overview" : tab;
   const panel: PanelIds = { id: `${base}-panel`, labelledBy: `${base}-${shown}` };
+  const details = loaded?.details;
+  const info = details ?? player;
   // A page starts with focus on the way back: the keyboard is where the page begins, and Tab goes on into the profile.
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -234,12 +266,13 @@ export function PlayerProfile({ player, version, onClose, comparison, modal, pag
       vitals={vitals}
       currentAbility={info.currentAbility}
       potentialAbility={info.potentialAbility}
+      abilityNote={progress?.details && <AbilityTrend progress={progress.details} onOpen={() => select("progress")} />}
+      tabs={details && <PlayerTabs tab={shown} base={base} locked={locked} onSelect={select} />}
       loaded={loaded}
       onClose={onClose}
       editing={editing}
       modal={modal}
       page={page}
-      tabs={details && <PlayerTabs tab={shown} base={base} locked={locked} onSelect={setTab} />}
       actions={
         <>
           {/* Only while the profile is read, not edited. The Transfer dialog starts from his contract, so its button
@@ -265,17 +298,16 @@ export function PlayerProfile({ player, version, onClose, comparison, modal, pag
     >
       {/* The radar takes room: a page or a dialog has it, the panel beside the list, whose rows matter more, has not. */}
       {details &&
-        (shown === "about" ? (
+        (shown === "progress" ? (
+          <ProgressTab loaded={progress} panel={panel} />
+        ) : shown === "about" ? (
           <PlayerAboutPage details={details} panel={panel} />
         ) : shown === "career" ? (
           <PlayerCareerPage panel={panel} />
         ) : shown === "milestones" ? (
           <PlayerMilestonesPage panel={panel} />
         ) : (
-          // The overview's groups space themselves as the body's own children would (see `player-pages.css`).
-          <div className="player-overview" role="tabpanel" id={panel.id} aria-labelledby={panel.labelledBy}>
-            <ProfileBody details={details} radar={page || modal} />
-          </div>
+          <ProfileBody details={details} progress={progress?.details} panel={panel} radar={page || modal} />
         ))}
     </ProfileFrame>
   );
@@ -312,9 +344,11 @@ function PlayerTabs({ tab, base, locked, onSelect }: PlayerTabsProps) {
               aria-controls={`${base}-panel`}
               className="h-[calc(100%-1px)] flex-1 gap-1.5 rounded-md border border-transparent px-4 py-1 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
               disabled={unavailable}
-              title={unavailable ? playerPagesText.locked : undefined}
+              // The Development page says the edit is what keeps him from it; the pages the editor does not read say
+              // they are locked.
+              title={unavailable ? (id === "progress" ? progressText.lockedWhileEdited : playerPagesText.locked) : undefined}
             >
-              {playerPagesText.tabs[id]}
+              {TAB_LABELS[id]}
             </TabsTrigger>
           );
         })}
@@ -323,13 +357,24 @@ function PlayerTabs({ tab, base, locked, onSelect }: PlayerTabsProps) {
   );
 }
 
-function ProfileBody({ details, radar }: { details: PlayerDetails; radar?: boolean }) {
+interface ProfileBodyProps {
+  details: PlayerDetails;
+  /** The records of him, once read: the attributes that moved over the last year get an arrow. */
+  progress: PlayerProgress | undefined;
+  panel: PanelIds;
+  /** Whether the radar has room: a page or a dialog has it, the panel beside the list has not. */
+  radar?: boolean;
+}
+
+function ProfileBody({ details, progress, panel, radar }: ProfileBodyProps) {
   const goalkeeper = isGoalkeeper(details);
   // The template fills the inputs in, so it is only there while the profile is edited; the attribute actions, only
   // while it is read.
   const editing = useEditSession() !== null;
+  const moved = progress ? attributeChanges(progress, referenceOf(progress, DEFAULT_RANGE)) : NO_CHANGES;
+  const attributeRows = (shown: PlayerDetails, keys: readonly AttributeKey[]) => rowsOf(shown, keys, moved);
   return (
-    <>
+    <div className="profile-overview" role="tabpanel" id={panel.id} aria-labelledby={panel.labelledBy}>
       {editing && <TemplateActions details={details} />}
       <AttributeActions entity="player" details={details} />
 
@@ -377,7 +422,7 @@ function ProfileBody({ details, radar }: { details: PlayerDetails; radar?: boole
       {details.contract && <ContractGroup details={details} contract={details.contract} />}
       <CareerGroup details={details} />
       <TiesGroup details={details} />
-    </>
+    </div>
   );
 }
 
@@ -410,6 +455,8 @@ function BirthCity({ city }: { city: City | null }) {
   );
 }
 
+const NO_CHANGES: ReadonlyMap<string, Change> = new Map();
+
 /** "178 cm" in the header; the number is an input while the player is edited. */
 function Height({ cm }: { cm: number }) {
   if (!useEditableField("height")) {
@@ -423,10 +470,19 @@ function Height({ cm }: { cm: number }) {
   );
 }
 
-function attributeRows(details: PlayerDetails, keys: readonly AttributeKey[]): RatingRow[] {
-  return keys.map((key) =>
-    attributeRow(key, ATTRIBUTE_LABELS[key], details.attributes[key], { lowerIsBetter: LOWER_IS_BETTER.has(key) }),
-  );
+/** The rows of the attributes `keys`; one that moved (see `attributeChanges`) gets an arrow that says from what. */
+function rowsOf(details: PlayerDetails, keys: readonly AttributeKey[], moved: ReadonlyMap<string, Change>): RatingRow[] {
+  return keys.map((key) => {
+    const lowerIsBetter = LOWER_IS_BETTER.has(key);
+    const row = attributeRow(key, ATTRIBUTE_LABELS[key], details.attributes[key], { lowerIsBetter });
+    const change = moved.get(key);
+    // Only while the profile shows what the record ends with: not a value edited since.
+    if (!change || change.to !== row.value) {
+      return row;
+    }
+    const up = change.to > change.from;
+    return { ...row, trend: { up, good: up !== lowerIsBetter, title: changeTitle(change) } };
+  });
 }
 
 /**

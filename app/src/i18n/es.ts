@@ -223,6 +223,13 @@ const checkName = (key: string | undefined) => {
 const jobName = (code: string | undefined) => (es.jobs as Partial<Record<number, string>>)[Number(code)] ?? code;
 
 const errors: ErrorTexts = {
+  "team.nobodyInjured": () => "Nadie en este equipo está lesionado.",
+  "team.noCohesion": () =>
+    "El editor no puede leer la cohesión de este equipo: esta versión del juego no se ha comprobado, o ninguno de " +
+    "sus jugadores tiene cohesión con el club.",
+  "team.noTactics": () =>
+    "El editor no puede leer cuánto conoce este equipo su táctica: esta versión del juego no se ha comprobado, o el " +
+    "equipo no juega una táctica que elijas tú.",
   "guard.unknownBuild": () =>
     "FMLibreEditor no se ha probado con esta versión del juego, así que no escribe en ella. «Editar de todos modos», " +
     "en el aviso de arriba, activa la edición.",
@@ -269,6 +276,13 @@ const errors: ErrorTexts = {
   "sign.poolFull": () =>
     "El juego no tiene sitio para otro contrato hasta que haga uno él mismo, como hace al pasar los días: avanza un " +
     "día en el juego y vuelve a intentarlo.",
+  "arrange.unknown": () => "El editor no encuentra dónde guarda el juego sus traspasos en esta versión del juego.",
+  "arrange.underWay": () => "El jugador ya tiene un movimiento acordado, o una oferta sin responder.",
+  "arrange.noMemory": () =>
+    "El editor no pudo reservar memoria en el juego para esto: el sistema no le dejó ejecutar por él las propias " +
+    "funciones del juego.",
+  "arrange.made": () =>
+    "El juego ya ha hecho este traspaso, o ha cambiado lo que escribió prepararlo: no se puede deshacer.",
   "sign.noModel": () =>
     "El club no tiene en su primer equipo ningún jugador con un contrato corriente en el que basar el nuevo.",
   "sign.noDate": () => "El editor no puede leer la fecha del juego, que es cuando empieza el nuevo contrato.",
@@ -627,6 +641,9 @@ export const es: Strings = {
     "stadium.seating": "Aforo con asientos",
     "stadium.used": "Aforo en uso",
     "stadium.expansion": "Aforo ampliable",
+    "prize.win": "Premio de la liga por victoria",
+    "prize.draw": "Premio de la liga por empate",
+    "prize.loss": "Premio de la liga por derrota",
   },
 
   profile: {
@@ -1160,6 +1177,38 @@ export const es: Strings = {
     release: "Rescindir a todos",
     releasing: "Rescindiendo…",
     cancel: "Cancelar",
+
+    moveAll: "Traspasar a todo el personal",
+    moveAllTitle:
+      "Traspasar de una vez a todo el personal del club a otro club, salvo a ti y a la directiva; antes lo pregunta una ventana",
+    moveNone: "No se puede traspasar a nadie del personal de este club",
+    moved: (count, club) =>
+      count === 1 ? `1 empleado traspasado a ${club}` : `${format(count)} empleados traspasados a ${club}`,
+    undoMoveTitle: "Devolver a este club al personal traspasado, con sus contratos",
+    moveTitle: "Traspasar a todo el personal",
+    moveSearch: "Buscar el club al que traspasar al personal",
+    movePick: "Elige el club al que se traspasa al personal.",
+    movePlanning: "Calculando a quién se puede traspasar…",
+    movePlan: (count, club) =>
+      count === 1 ? `1 empleado se traspasa a ${club}` : `${format(count)} empleados se traspasan a ${club}`,
+    moveNobody: (club) => `Nadie del personal de este club se puede traspasar a ${club}.`,
+    moveStays: {
+      managerTaken: (club) => `${club} ya tiene mánager`,
+      directorTaken: (club) => `${club} ya tiene director de fútbol`,
+      yourClub: (club) => `Diriges ${club}`,
+      other: "No se puede traspasar",
+    },
+    moveDoes: [
+      "Cada uno se une al nuevo club donde está su puesto: el departamento médico, técnico o de ojeo",
+      "Mismo salario y fin de contrato; cada contrato lleva la fecha del día del juego",
+      "Un mánager o un director de fútbol solo se une si el puesto del nuevo club está vacío; un puesto que queda aquí " +
+        "queda vacío, para que el club lo cubra",
+      "Se quedan: tú, la directiva y quienes el editor no puede traspasar",
+      "Aparece en Cambios, donde deshacerlo los devuelve a todos a este club",
+    ],
+    moveHint: "Nada cambia en el juego hasta que pulsas Traspasar a todos.",
+    move: "Traspasar a todos",
+    moving: "Traspasando…",
   },
 
   clubList: {
@@ -1202,7 +1251,246 @@ export const es: Strings = {
       maxReputation: "Reputación máxima",
     },
   },
+  /** The Clubs tab's national teams: each nation's men's and women's team, its senior team's squad and reputation. */
+  national: {
+    /** The button of the Clubs tab's switch that lists them, and the palette's command to go there. */
+    nav: "Selecciones",
+    switchLabel: "Clubes o selecciones",
+    search: "Buscar selecciones por nombre, código o UID",
+    summary: (total, shown) =>
+      total > shown ? `Selecciones: ${format(total)} · se muestran las ${shown} primeras por reputación` : `Selecciones: ${format(total)}`,
+    /** The message under an empty table; `filtered` is whether a filter is in effect. */
+    empty: (query, filtered) => {
+      if (query === "") {
+        return filtered ? "Ninguna selección coincide con este filtro." : "No se han encontrado selecciones.";
+      }
+      return filtered ? `Ninguna selección coincide con «${query}» con este filtro.` : `Ninguna selección coincide con «${query}».`;
+    },
+    /** The small tag on a women's team. */
+    women: "Femenino",
+    columns: {
+      name: "País",
+      code: "Código",
+      reputation: "Reputación",
+      players: "Jugadores",
+      uid: "UID",
+    },
+    filters: {
+      /** The label of the select of which teams to show. */
+      kind: "Selecciones que mostrar",
+      all: "Todas las selecciones",
+      men: "Selecciones masculinas",
+      women: "Selecciones femeninas",
+    },
+    /** In the header of a profile, by the name. */
+    womensTeam: "Selección femenina",
+    mensTeam: "Selección masculina",
+    reputationShort: "REP",
+    reputationTitle: "Reputación del primer equipo, de 0 a 10.000",
+    teamKinds: { 0: "Primer equipo", 9: "Sub-23", 10: "Sub-21", 18: "Sub-20", 11: "Sub-19", 12: "Sub-18" },
+    teamType: (kind) => `Tipo ${kind}`,
+    teamsLabel: "Equipos de esta selección",
+    teamReputation: (team) => `Reputación (${team})`,
+    teamReputationTitle: "Reputación de este equipo, de 0 a 10.000",
+    squadHeading: (team, count) => `${team}: ${format(count)} ${count === 1 ? "jugador" : "jugadores"}`,
+    squadLabel: (team) => `Jugadores de la selección: ${team}`,
+    squadNote: "Los jugadores que el juego enumera para este equipo, en su orden. Aquí no se editan las convocatorias, los capitanes ni el contrato del seleccionador.",
+    actionsHint: "Las acciones afectan a todos los jugadores que enumera el primer equipo. Deshacer también está en la vista Cambios.",
+    noTeams: "El juego no tiene equipos para esta selección, así que no hay plantilla ni reputación que mostrar.",
+    reading: "Leyendo la plantilla…",
+    noPlayers: "El juego no enumera jugadores para este equipo.",
+    /** Where the tab cannot show national teams: why, for a version of the game the editor has not been checked with. */
+    unavailableTitle: "Las selecciones no están disponibles en esta versión del juego",
+    unavailableBuild: "Todavía nadie ha encontrado dónde guarda esta versión del juego sus selecciones, así que el editor no muestra ninguna en lugar de leer la memoria equivocada.",
+    unavailableUnreadable: "El editor ha mirado donde espera las selecciones en esta versión del juego, pero lo que ha encontrado no parece del juego, así que no muestra ninguna.",
+  },
 
+  leaguePrizes: {
+    title: "Premios de la liga",
+    league: (league) => `Lo que paga ${league} esta temporada`,
+    reading: "Leyendo del juego los premios de la liga… La primera vez puede tardar medio minuto o más.",
+    readAgain: "Leer de nuevo",
+    readAgainTitle: "Volver a leer los importes del juego: una fase empezada desde entonces puede pagar también",
+    paysNothing: "La liga del club no paga premios por posición final ni por partido esta temporada.",
+    stageStarted: "Fase en juego",
+    stageFuture: "Fase aún no empezada",
+    alike: (count) => `Los mismos importes en ${format(count)} grupos o fases`,
+    byPosition: "Por posición final",
+    place: (place) => `${format(place)}.º`,
+    perMatch: "Por partido",
+    win: "Por victoria",
+    draw: "Por empate",
+    loss: "Por derrota",
+    noList: "Nada por posición final.",
+    noPerMatch: "Nada por partido.",
+    note: "Lo que pagan las rondas eliminatorias, como el ganador y el perdedor de una final, y la prima de participación aún no se leen.",
+    unavailableBuild: "Nadie ha comprobado aún dónde guarda los premios esta versión del juego, así que el editor no muestra ninguno en lugar de leer la memoria equivocada.",
+    unavailableUnreadable: "El editor buscó los premios donde los espera en esta versión del juego, pero lo que encontró no se lee como los del juego, así que no muestra ninguno.",
+    edit: "Cambiar importes",
+    editTitle: "Cambiar lo que paga esta fase de la liga, a todos sus clubes",
+    save: "Guardar importes",
+    saving: "Guardando…",
+    cancel: "Cancelar",
+    everyClub: (league) =>
+      `Esto cambia lo que ${league} paga a todos sus clubes, no solo a este. El juego lo guarda en la partida, pero solo esta temporada: la siguiente la prepara otra vez con sus propios importes. Deshacer en Cambios devuelve los importes de antes.`,
+    infoLabel: "Cuánto dura un cambio de los premios",
+    invalid: (most) => `Escribe un importe entero de 0 a ${most}.`,
+    allNothing: "Una fase que no paga nada deja de aparecer: deja al menos un importe por encima de cero.",
+    placeField: (place) => `Premio de la liga por el ${format(place)}.º puesto`,
+    changedIn: (league, groups) =>
+      groups > 1 ? `Para todos los clubes de ${league}, en ${format(groups)} grupos` : `Para todos los clubes de ${league}`,
+  },
+
+  sponsorships: {
+    title: "Patrocinios",
+    reading: "Leyendo los patrocinios del club…",
+    none: "El club no tiene patrocinios.",
+    perSeason: "Por temporada",
+    total: "Valor total",
+    term: "Duración",
+    years: (count) => (count === 1 ? "1 año" : `${format(count)} años`),
+    unnamed: (kind) => `Tipo ${format(kind)}`,
+    unnamedTitle: "Nadie ha asociado todavía este tipo de acuerdo con un nombre de la pantalla del juego, y puede que la pantalla no lo muestre.",
+    ended: "Terminado",
+    endedTitle: "El acuerdo terminó antes de la fecha del juego. La pantalla de patrocinios del juego ya no lo muestra.",
+    falls: (percent) => `Baja un ${format(percent)} % si el club desciende`,
+    rises: (percent) => `Sube un ${format(percent)} % si el club asciende a la máxima categoría`,
+    note: "Solo lectura. Son los importes que el juego guarda para cada acuerdo. Su pantalla de patrocinios muestra los acuerdos que no han terminado.",
+    unavailableBuild: "Nadie ha comprobado todavía dónde guarda esta versión del juego los patrocinios, así que el editor no los muestra en lugar de leer la memoria equivocada.",
+    unavailableUnreadable: "El editor buscó los patrocinios donde los espera en esta versión del juego, pero lo que encontró no parece del juego, así que no los muestra.",
+  },
+
+  competitions: {
+    nav: "Competiciones",
+    search: "Buscar competiciones por nombre, país o UID",
+    summary: (total, shown) =>
+      total > shown ? `${format(shown)} de ${format(total)} competiciones` : `${format(total)} competiciones`,
+    empty: (query, filtered) => {
+      if (query === "") {
+        return filtered ? "Ninguna competición de este país tiene reglas de plantilla." : "No se han encontrado competiciones con reglas de plantilla.";
+      }
+      return filtered ? `Ninguna competición de este país coincide con «${query}».` : `Ninguna competición coincide con «${query}».`;
+    },
+    reading: "Leyendo las reglas de plantilla de las competiciones desde el juego… Tardará unos segundos.",
+    readAgain: "Leer de nuevo",
+    readAgainTitle: "Volver a leer las reglas del juego",
+    listNote: "No se muestran las competiciones sin reglas de plantilla.",
+    unavailableTitle: "No hay reglas de plantilla que mostrar",
+    unavailableBuild: "Nadie ha comprobado todavía dónde guarda esta versión del juego las reglas de plantilla de las competiciones, así que el editor no muestra ninguna en lugar de leer la memoria equivocada.",
+    unavailableUnreadable: "El editor buscó las reglas de plantilla donde las espera en esta versión del juego, pero lo que encontró no parece del juego, así que no muestra ninguna.",
+    columns: {
+      name: "Competición",
+      nation: "País",
+      level: "Nivel",
+      rules: "Reglas",
+      uid: "UID",
+    },
+    level: (level) => format(level),
+    rulesCount: (current, next) =>
+      next === null || next === current ? format(current) : `${format(current)} · ${format(next)}`,
+    rulesCountTitle: "Reglas de plantilla esta temporada y, si tiene otro número, la próxima",
+    international: "Internacional",
+    filters: {
+      nation: "País",
+      allNations: "Todos los países",
+    },
+    title: "Reglas de plantilla",
+    intro: "Cuántos jugadores de cada tipo puede inscribir una plantilla, o alinear un equipo en un partido, en esta competición. Qué cuenta como extranjero o formado en casa lo decide el propio juego.",
+    seasons: { current: "Esta temporada", next: "Próxima temporada" },
+    began: (year) => `empezó en ${year}`,
+    begins: (year) => `empieza en ${year}`,
+    noRules: "Sin reglas de plantilla.",
+    noNext: "El juego no tiene reglas para la próxima temporada.",
+    ruleColumns: {
+      rule: "Regla",
+      where: "Se cuenta en",
+      limit: "Límite",
+      value: "Jugadores",
+    },
+    atMost: "Como máximo",
+    atLeast: "Como mínimo",
+    scopes: {
+      squad: "Plantilla",
+      matchSquad: "Convocatoria",
+      eleven: "Once",
+      startingEleven: "Once inicial",
+      bench: "Banquillo",
+    },
+    who: {
+      squadSize: "Jugadores en la plantilla",
+      foreign: "Jugadores extranjeros",
+      foreignExceptAsian: "Jugadores extranjeros, salvo asiáticos",
+      foreignGoalkeepers: "Porteros extranjeros",
+      nonEu: "Jugadores no comunitarios",
+      domestic: "Jugadores nacionales",
+      domesticGoalkeepers: "Porteros nacionales",
+      goalkeepers: "Porteros",
+      outfield: "Jugadores de campo",
+      nonHomegrown: "Jugadores no formados en casa",
+      youthContract: "Jugadores con contrato juvenil",
+      fullTime: "Jugadores con contrato a tiempo completo",
+      amateur: "Jugadores aficionados",
+      youthOrAmateur: "Jugadores juveniles o aficionados",
+      trialists: "Jugadores a prueba",
+      loans: "Jugadores cedidos",
+      internationals: "Jugadores internacionales",
+      otherTeam: "Jugadores inscritos en otro equipo",
+      firstTeam: "Jugadores inscritos en el primer equipo",
+      over: (age) => `Jugadores de más de ${format(age)} años`,
+      under: (age) => `Jugadores de menos de ${format(age)} años`,
+      domesticUnder: (age) => `Jugadores nacionales de menos de ${format(age)} años`,
+      foreignOver: (age) => `Jugadores extranjeros de más de ${format(age)} años`,
+      goalkeepersOver: (age) => `Porteros de más de ${format(age)} años`,
+      outfieldOver: (age) => `Jugadores de campo de más de ${format(age)} años`,
+      homegrown: (from, fromAge, toAge) => {
+        const ages = `formados entre los ${format(fromAge)} y los ${format(toAge)} años`;
+        if (from === "club") {
+          return `Formados en el club (${ages})`;
+        }
+        return from === "nation" ? `Formados en el país (${ages})` : `Formados en el club o en el país (${ages})`;
+      },
+      homegrownUnder: (age, fromAge, toAge) =>
+        `Menores de ${format(age)} años formados en el país (formados entre los ${format(fromAge)} y los ${format(toAge)} años)`,
+    },
+    unnamedKind: (kind) => `Regla de tipo ${format(kind)}`,
+    gameKey: (key) => `Nombre de esta regla en el juego: ${key}`,
+    teamsFrom: (competition) => `Equipos de ${competition}`,
+    teamsFromUnknown: "Equipos de otra división",
+    condition: (code) => `Condicional (${code})`,
+    conditionTitle: "El juego aplica esta regla bajo una condición propia que el editor aún no explica.",
+    years: (from, to) => {
+      if (from !== null && to !== null) {
+        return from === to ? `${from}` : `${from}–${to}`;
+      }
+      return from !== null ? `desde ${from}` : `hasta ${to}`;
+    },
+    yearsTitle: "Las temporadas para las que las reglas del país dan esta regla, según el año en que empieza cada temporada",
+    leftAlone: "Se deja como está",
+    notSavedTitle: "Las reglas del país tal como las guarda una partida no tienen esa regla, así que un cambio desaparecería al cargar la partida: el editor la deja como está.",
+    notACountTitle: "Es una cantidad de dinero, no un número de jugadores: el editor la deja como está.",
+    noneChangeable: "Estas reglas aún no se pueden cambiar, en ninguna fecha: el editor solo cambia una regla si la encuentra también en las reglas que guarda la partida, para que el cambio siga ahí al cargarla, y no ha encontrado ahí las de esta competición. Por ahora ocurre con las ligas femeninas, la Major League Soccer y algunas copas.",
+    unsavedNote: "El juego no guarda las reglas de esta competición en ninguna partida: las crea él mismo cada vez que carga una, y de nuevo en cada temporada. Por eso el editor mantiene un cambio aquí: lo escribe en el juego en marcha, lo recuerda para esta carrera y lo vuelve a escribir cada vez que se conecta o vuelve a leer los datos. Después de cargar una partida, conecta el editor (o pulsa Recargar datos) una vez para que el cambio vuelva. Deshacer en Cambios lo suelta.",
+    heldTag: "Mantenida",
+    heldTitle: (original) => `El editor mantiene este número y lo vuelve a escribir cada vez que lee el juego. El del juego es ${format(original)}.`,
+    savedDiffers: (value) => `Las reglas de la partida tienen ${format(value)}`,
+    savedDiffersTitle: "El juego se rige por la lista y la crea a partir de las reglas de la partida al cargarla. Guardar un cambio aquí fija ambas.",
+    edit: "Cambiar reglas",
+    editTitle: "Cambiar los números de las reglas de plantilla de esta competición",
+    save: "Guardar reglas",
+    saving: "Guardando…",
+    cancel: "Cancelar",
+    invalid: (most) => `Introduce un número entero de 0 a ${format(most)}.`,
+    shared: (names) => `Estas reglas son también las de ${names}: un cambio vale para ellas también.`,
+    currentNote: (turn) =>
+      `Un cambio aquí vale para el resto de esta temporada${turn === null ? "" : `, que cambia el ${turn}`}. El juego cuenta las plantillas con él al instante; sus propias pantallas lo muestran cuando pasa un día.`,
+    nextNote: (turn) =>
+      `Un cambio aquí pasa a ser la regla de esta temporada cuando cambia la temporada${turn === null ? "" : ` (el ${turn})`}, y se mantiene en las siguientes salvo que el juego tenga reglas propias para una temporada posterior. La página Próxima temporada del juego lo muestra al instante.`,
+    lasts: "Un cambio se escribe en la lista por la que se rige el juego y en las reglas del país que guarda la partida, así que sigue ahí al cargar la partida. Un cambio en una regla de esta temporada termina al cambiar de temporada: las reglas de la próxima ocupan su lugar. Deshacer en Cambios devuelve el número anterior.",
+    infoLabel: "Cuánto dura un cambio de una regla de plantilla",
+    ruleField: (season, rule) => `Regla de plantilla, ${season.toLowerCase()}: ${rule}`,
+    alsoFor: (count) =>
+      count === 1 ? "También para 1 competición más con las mismas reglas" : `También para ${format(count)} competiciones más con las mismas reglas`,
+  },
   app: {
     stage: "beta",
     settingsLabel: "Ajustes",
@@ -1400,6 +1688,13 @@ export const es: Strings = {
     failed: "No se ha podido comprobar si hay actualizaciones.",
   },
 
+  star: {
+    title: "¿Te gusta FMLibreEditor?",
+    text: "Una estrella en GitHub le ayuda a llegar a más jugadores y a crecer más rápido.",
+    star: "Dar una estrella en GitHub",
+    dismiss: "No, gracias",
+  },
+
   edit: {
     unknownNation: "País desconocido",
     unknownCity: "Ciudad desconocida",
@@ -1475,6 +1770,7 @@ export const es: Strings = {
     swappedWith: (name) => `Intercambiado por ${name}`,
     released: (name) => `Contrato rescindido: ${name}`,
     fee: (amount) => `Traspaso: ${amount}`,
+    arranged: (date) => `El juego hace el movimiento el ${date}`,
     optionRemoved: (amount) => `Opción de compra (${amount}) eliminada`,
     healed: (count) => (count === 1 ? "1 lesión curada" : `${format(count)} lesiones curadas`),
     lifted: (count) => (count === 1 ? "1 sanción levantada" : `${format(count)} sanciones levantadas`),
@@ -1496,7 +1792,7 @@ export const es: Strings = {
       change: "Cambio",
       status: "Estado",
     },
-    kinds: { player: "Jugador", staff: "Personal", club: "Club" },
+    kinds: { player: "Jugador", staff: "Personal", club: "Club", nationalTeam: "Selección", competition: "Competición" },
     stored: (change) => `valor interno ${change}`,
     undone: (time) => `Deshecho a las ${time}`,
     undo: "Deshacer",
@@ -1778,9 +2074,31 @@ export const es: Strings = {
     from: "Origen",
     to: "Destino",
 
-    modeLabel: "Traspaso o intercambio",
-    modeMove: "Traspasar a un club",
+    modeLabel: "Traspaso, mover ahora o intercambio",
+    modeMove: "Mover ahora",
     modeSwap: "Intercambiar por un jugador",
+    modeArrange: "Traspaso",
+    arrangeNote:
+      "El juego hace el traspaso en su siguiente día, como hace los suyos: su historial conserva los partidos de esta " +
+      "temporada con su antiguo club, anota el nuevo club con el precio, y el juego paga el precio.",
+    moveNote:
+      "El editor lo mueve al instante. El historial del juego no lo recoge: esta temporada aparece con el nuevo club, " +
+      "sin precio.",
+    arrangeUnavailable:
+      "Esta versión del juego, o este sistema, no deja que el editor prepare un traspaso para que lo haga el juego: " +
+      "Mover ahora lo mueve al instante.",
+    arrangeChecking: "Comprobando el traspaso… la primera vez, encontrar los traspasos del juego tarda unos segundos.",
+    movesOn: (date) => `El juego hace el movimiento el ${date}`,
+    arrangeFee: (amount) => `Precio ${amount}, que paga el juego ese día`,
+    arrangeContract: (wage, expires) => `Contrato: ${wage} a la semana hasta el ${expires}`,
+    arrangeDoes: [
+      "Acordado ahora: el juego hace el movimiento cuando llega a su siguiente día",
+      "Su historial conserva los partidos de esta temporada con su antiguo club y anota el nuevo club con el precio",
+      "El juego paga el precio ese día, como paga sus propios traspasos",
+      "Contrato con el nuevo club desde ese día; el salario y el fin de contrato solo cambian si fijas otros nuevos",
+      "Aparece en Cambios, donde un solo Deshacer lo anula hasta ese día",
+    ],
+    arrangeButton: "Preparar traspaso",
 
     // El club
     searchLabel: "Buscar el club al que traspasar",
@@ -1937,6 +2255,8 @@ export const es: Strings = {
 
     // El pie
     hint: "Nada cambia en el juego hasta que pulsas Traspasar.",
+    arrangeHint: "Nada cambia en el juego hasta que pulsas Preparar traspaso.",
+    moveNowHint: "Nada cambia en el juego hasta que pulsas Mover ahora.",
     move: "Traspasar",
     moving: "Traspasando…",
     cancel: "Cancelar",
@@ -2129,6 +2449,23 @@ export const es: Strings = {
     cancel: "Cancelar",
   },
 
+  batchTraits: {
+    title: "Características del equipo",
+    addMode: "+ Añadir a la plantilla",
+    removeMode: "- Quitar de la plantilla",
+    addHint: "Aplica las características marcadas a los jugadores del equipo que no las tengan. Las características existentes no se tocan.",
+    removeHint: "Quita las características marcadas a los jugadores del equipo que las tengan. Las demás características no se tocan.",
+    noneSelected: "Ninguna característica seleccionada en este modo",
+    selectedCount: (count: number) => `${format(count)} seleccionada${count === 1 ? "" : "s"}`,
+    deselectAll: "Desmarcar todo",
+    oppositeModeNote: "Marcada en el otro modo",
+    applyNote: (players: number) => `Se aplicará a ${format(players)} jugadores · Se puede deshacer con 1 clic`,
+    emptySquad: (players: number) => `Plantilla de ${format(players)} jugadores`,
+    cancel: "Cancelar",
+    apply: "Aplicar",
+    applying: "Aplicando…",
+  },
+
   squad: {
     teamsLabel: "Equipo",
     teams: {
@@ -2184,10 +2521,47 @@ export const es: Strings = {
     refreshAllTitle:
       "Poner la energía y el ritmo de competición de todos los jugadores de este equipo al 100 % y dejarlos " +
       "totalmente descansados (fatiga -500)",
+    batchTraits: "Características del lote",
+    batchTraitsTitle: "Añade o quita características a los jugadores de este equipo",
     maxAll: "Atributos al máximo",
     maxAllTitle:
       "Poner cada atributo de cada jugador de este equipo en su mejor valor: 20, y 1 para la propensión a lesiones y " +
       "el juego sucio",
+    atItsBest: "Equipo al máximo",
+    atItsBestTitle:
+      "«Curar a todos», «Motivar a todos», «Recuperar a todos», «Máxima cohesión» y «Táctica al máximo» con una sola " +
+      "pulsación, que un solo «Deshacer» revierte. Los atributos y las sanciones se quedan como están. Un paso que " +
+      "no se puede dar, como «Curar a todos» cuando nadie está lesionado, se omite, y el resultado lo indica. Las " +
+      "áreas de la táctica vuelven a bajar a medida que el entrenamiento envejece, al cabo de unas seis semanas, y " +
+      "otra táctica necesita otra pulsación. El juego muestra los cambios cuando avanza: pulsa Continuar en el juego",
+    atItsBestSkipped: (step, reason) => `Se omitió «${step}»: ${reason}`,
+    destroy: "Equipo por los suelos",
+    destroyTitle:
+      "Llevar a cada jugador de este equipo a lo peor: moral y felicidad, energía, ritmo de competición y fatiga, " +
+      "cohesión con el club y, si eliges tú la táctica del equipo, cuánto la conoce. Ningún valor mejora; los " +
+      "atributos, las lesiones y las sanciones se quedan como están. Pregunta antes, y un solo «Deshacer» lo revierte todo",
+    destroySteps: {
+      demoralize: "Moral y felicidad",
+      exhaust: "Energía y ritmo",
+      minCohesion: "Cohesión",
+      minTactics: "Táctica",
+    },
+    moreActions: "Más acciones",
+    moreActionsTitle: "Las acciones sobre todo el equipo, una a una",
+    destroyDialog: {
+      title: "¿Dejar el equipo por los suelos?",
+      doesHeading: "Para cada jugador de la lista, también los cedidos",
+      does: [
+        "Moral a 1, la más baja; felicidad y felicidad con los minutos a -100",
+        "Energía al 0 %, ritmo de competición al 35 % y fatiga a 1000",
+        "Cohesión con el club a 1, para quienes la tienen",
+        "Cuánto conoce la táctica, al mínimo, si eliges tú la táctica del equipo",
+      ],
+      keeps: "Ningún valor mejora. Los atributos, las lesiones y las sanciones se quedan como están.",
+      ownClub: "Es un equipo de tu propio club.",
+      hint: "Un solo «Deshacer» lo revierte todo, antes de que el juego avance.",
+      cancel: "Cancelar",
+    },
     hint:
       "Las acciones abarcan a todos los jugadores de la lista, también a los cedidos. Se pueden deshacer también " +
       "en Cambios.",
@@ -2939,6 +3313,31 @@ export const es: Strings = {
     },
   },
 
+  /** A player's development: the Development tab of his profile, the note under his abilities, the squad's arrows (see en.ts). */
+  progress: {
+    tabsLabel: "Secciones del perfil del jugador",
+    tabs: { overview: "Perfil", progress: "Progresión" },
+    lockedWhileEdited: "Termina de editar para abrir esta pestaña",
+    openTab: "Abrir la pestaña Progresión",
+    loading: "Leyendo los registros…",
+    failed: (reason: string) => `No se pudieron leer los registros: ${reason}`,
+    since: (date: string) => `desde el ${date}`,
+    change: (from: string, to: string, date: string) => `${from} → ${to} desde el ${date}`,
+    rangeLabel: "Periodo",
+    ranges: { quarter: "3 meses", year: "1 año", all: "Todo" },
+    recorded: (count: number, first: string) => `Registros: ${count} · el primero, el ${first}`,
+    abilityTitle: "Habilidad",
+    valueTitle: "Valor",
+    attributesTitle: "Atributos que han cambiado",
+    noAttributeChanges: (date: string) => `Ningún atributo ha cambiado desde el ${date}.`,
+    emptyTitle: "Todavía no hay con qué comparar",
+    emptyText:
+      "La aplicación anota las habilidades, el valor y los atributos de todos los jugadores más o menos una vez por semana del juego, cada vez que lee los datos del juego. Sigue jugando, vuelve a leer los datos y aquí verás cómo progresa este jugador.",
+    offTitle: "No hay registros para esta partida",
+    offText:
+      "La aplicación guarda registros en las partidas en las que controlas a un entrenador y en las versiones del juego cuyos datos superan sus comprobaciones.",
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "Buscar",
@@ -3182,6 +3581,54 @@ export const es: Strings = {
     link: "Novedades",
     command: "Novedades de esta versión",
     versions: {
+      "0.5.4": [
+        {
+          title: "Traspasos en el historial del jugador.",
+          text: "Traspaso, ahora la primera opción al mover a un jugador, deja el traspaso preparado para el día siguiente del juego. El juego lo hace como uno de los suyos: paga el importe y anota el traspaso en el historial de su carrera, con los partidos de esta temporada en su antiguo club en una fila aparte. Mover ahora sigue moviéndolo al instante.",
+        },
+        {
+          title: "Equipo al máximo, y por los suelos.",
+          text: "En la pestaña Plantilla de un club, un solo clic cura, motiva y recupera a todo el equipo y lleva su cohesión y su táctica al máximo; Equipo por los suelos, tras una pregunta, hace lo contrario. Un solo Deshacer revierte cualquiera de los dos, y las acciones sueltas están en Más acciones.",
+        },
+        {
+          title: "Características del lote.",
+          text: "En la pestaña Plantilla de un club, dentro de Más acciones, Características del lote da a todos los jugadores del equipo las características que elijas, o se las quita, y deja las demás como están. Un solo Deshacer lo revierte.",
+        },
+        {
+          title: "Traspasar a todo el personal.",
+          text: "La pestaña Personal de un club traspasa a todo su personal a otro club de una vez, cada uno en el mismo puesto, y un solo Deshacer los trae a todos de vuelta.",
+        },
+        {
+          title: "Selecciones.",
+          text: "La plantilla absoluta de una selección tiene Curar a todos, Motivar a todos y Recuperar a todos, y su tabla muestra la energía, el ritmo de competición y la moral.",
+        },
+        {
+          title: "Patrocinios.",
+          text: "Las finanzas de un club muestran sus patrocinios, solo para consultar: lo que paga cada uno por temporada y en total, su duración y lo que cambia con un descenso. Por ahora en Game Pass 0.9.2524.0.",
+        },
+        {
+          title: "Corrección.",
+          text: "En algunas partidas la comprobación del personal fallaba aunque el personal se leía bien, lo que lo dejaba en solo lectura e impedía curar, Máxima cohesión y Táctica al máximo. Ahora pasa.",
+        },
+      ],
+      "0.5.3": [
+        {
+          title: "La actualización de FM27 del 17 de noviembre.",
+          text: "En Windows y macOS, Game Pass 0.9.2524.0 y la build 26620374 de Steam son versiones conocidas, y las finanzas de los clubes y la táctica de tu equipo se vuelven a leer donde la actualización las movió.",
+        },
+        {
+          title: "Selecciones.",
+          text: "El selector sobre la lista de clubes muestra las selecciones masculinas y femeninas de cada país: la plantilla de una selección, sus categorías inferiores (Sub-21, Sub-20 y las demás) con las suyas, y la reputación de cada una, que puedes editar.",
+        },
+        {
+          title: "Premios de la liga.",
+          text: "La vista general de un club muestra lo que paga su liga esta temporada, por posición final y por partido, y los importes se pueden cambiar para todos los clubes de la liga hasta que acabe la temporada.",
+        },
+        {
+          title: "Corrección.",
+          text: "Una partida cuyos juveniles nacieron después de 2020 ya no falla la comprobación que hace el editor antes de escribir.",
+        },
+      ],
       "0.5.2": [
         {
           title: "Mi club.",

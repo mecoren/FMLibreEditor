@@ -3,6 +3,7 @@
 
 #![cfg(any(windows, target_os = "macos"))]
 
+mod arranged;
 #[cfg(target_os = "macos")]
 pub mod bridge_setup;
 mod calibrate;
@@ -23,26 +24,31 @@ mod game;
 mod graphics;
 mod growth;
 mod health;
+mod heap;
 mod index;
 mod loans;
 mod locate;
 mod mass;
 mod medical;
 mod names;
+mod national;
 mod object_pool;
 mod own_memory;
 mod players;
 mod prize_money;
 mod profile;
+mod records;
 mod relations;
 mod retirement;
 pub mod rtti;
+mod rules;
 mod scan;
 mod scout_lists;
 mod scouting;
 mod selection;
 mod session;
 mod signing;
+mod sponsorship;
 mod squad;
 mod squad_report;
 mod stadium_name;
@@ -53,10 +59,12 @@ mod standings;
 mod tactical_areas;
 mod template;
 mod text;
+mod timeline;
 mod transfer;
 mod tree;
 mod youth_intake;
 
+pub use arranged::{Arranged, ArrangedPlan};
 pub use calibrate::{ArrayRef, EntityArrays, calibrate};
 pub use clauses::{
     ClausePlan, ClauseSet, MOST_CLAUSE_AMOUNT, MOST_CLAUSE_CONDITION, RELEASE_CLAUSE, RELEASE_CLAUSES,
@@ -99,18 +107,24 @@ pub use locate::{
 pub use mass::{Operation, Plan, Planned, Skipped};
 pub use medical::{Ban, HealPlan, Healed, Injury, LiftPlan, Lifted};
 pub use names::{LONGEST_PERSON_NAME, NameChange, NameKind, PersonNames};
+pub use national::{NationalIndex, NationalSide, NationalTeamSummary, NationalUnavailable, OTHER_KINDS, SENIOR_KIND};
 pub use object_pool::ObjectPool;
 pub use players::{Nation, PLAYABLE_RATING, PlayerIndex, PlayerSummary, is_woman, nations, read_players};
 pub use prize_money::{
-    Competition, MOST_PRIZE, PrizeAmount, PrizeChange, PrizeEdit, PrizeError, PrizeMoney, PrizeStage,
+    Competition, CompetitionPrizes, MOST_PRIZE, PrizeAmount, PrizeChange, PrizeEdit, PrizeError, PrizeMoney,
+    PrizeReadError, PrizeStage, PrizeUnavailable, StagePrizes, competition_prizes,
 };
 pub use profile::{
-    ArrayRvas, BuildProfile, ContractLayout, GameLayout, Layout, PlayerLayout, PluginFingerprint, ProfileNotes,
-    SelectionLayout, StaffLayout, TacticLayout, TacticsLayout, built_in_profiles, layout_for, profile_for,
-    profile_text,
+    ArrayRvas, BuildProfile, ContractLayout, GameLayout, Layout, LayoutOverrides, PlayerLayout, PluginFingerprint,
+    ProfileNotes, SelectionLayout, StaffLayout, TacticLayout, TacticsLayout, built_in_profiles, layout_for, layout_of,
+    profile_for, profile_text,
 };
 pub use relations::{HOMEGROWN_RULES, Relation, RelationPlan, RelationSet, Tie, TieTarget};
 pub use retirement::{PlannedRetirement, RetirementPlan, RetirementSet};
+pub use rules::{
+    CompetitionRules, MOST_RULE_VALUE, RecordedRule, Registration, RuleChange, RuleEdit, RuleError, RulePlaces,
+    RuleReadError, RuleRecord, RuleSource, RuleUnavailable, Season, SeasonTurn, SquadRule,
+};
 pub use scan::{ArrayCandidate, ScanOptions, StridedArray, VtableCount, scan_object_arrays, scan_strided_arrays};
 pub use scout_lists::{
     KIND_MOST, KindCount, OPPORTUNITY_KINDS, Opportunities, Opportunity, OpportunityKind, OpportunityRequest,
@@ -123,6 +137,7 @@ pub use scouting::{
 };
 pub use session::{ArraySource, IGNORE_PROFILES, SaveVouched, Session, SessionError, find_game, profiles_ignored};
 pub use signing::NewContract;
+pub use sponsorship::{Sponsorship, SponsorshipReadError, SponsorshipUnavailable, kind_name as sponsorship_kind_name};
 pub use squad::{CaptainPlan, CaptainRole, CaptainSet, ClubTeam, Loan, SquadMember};
 pub use squad_report::{Departure, DepartureAction, DepartureReason, DepthLine, DepthPlayer, DepthStatus, SquadReport};
 pub use stadium_name::{StadiumName, StadiumRename};
@@ -140,6 +155,7 @@ pub use template::{
     MIN_SAMPLE, PRESET_AGE, TemplatePreset, TemplateProfile, TemplateQuery, TemplateSource, presets, template_profile,
 };
 pub use text::{fold, is_name_like, read_fm_string, read_name_entry};
+pub use timeline::{Earlier, Progress, RECORD_EVERY_DAYS, Timeline, timeline_fields, timeline_values};
 pub use transfer::{Amounts, ClubMoney, ClubMove, FeePlan, MAX_FEE, MoveError, MovePlan, MoveTerms, Paid, RoomMaker};
 pub use tree::Tree;
 pub use youth_intake::{City, INTAKE_AGE, Intake, IntakePlayer, IntakeTeam, MADE_BY_GAME, YouthIntakes};

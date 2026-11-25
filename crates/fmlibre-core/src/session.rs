@@ -14,7 +14,7 @@ use crate::game::{GAME_EXE, GAME_PLUGIN, GameInfo};
 use crate::health::{Check, Health, Lock, STRUCTURE};
 use crate::locate::{DatePlace, Found, Place, find_game_ui, find_retirement_manager, game_date_from};
 use crate::players::{PlayerSummary, read_players};
-use crate::profile::{BuildProfile, Layout, PluginFingerprint, layout_for, profile_for};
+use crate::profile::{BuildProfile, Layout, PluginFingerprint, layout_of, profile_for};
 use crate::retirement::MANAGER_CLASS;
 use crate::rtti::{class_of, mangled};
 use crate::staff::{StaffDetails, StaffSummary, read_staff, read_staff_details};
@@ -211,6 +211,14 @@ pub struct Session {
     /// Where the game's pools of objects were found that the editor took a slot of, or looked for one in (see
     /// `object_pool.rs`).
     pub(crate) pools_found: Mutex<Vec<u64>>,
+    /// The C runtime's functions that take and give back blocks of the game's heap (see `heap.rs`), found the first
+    /// time they are needed: none where the game has no such runtime loaded.
+    pub(crate) runtime: OnceLock<Option<crate::heap::Runtime>>,
+    /// The game's transfer manager and its vtable, once found (see `arranged.rs`).
+    pub(crate) transfer_manager: Mutex<Option<(u64, u64)>>,
+    /// The game's names for the kinds of squad rule, read from its table the first time they are needed (see
+    /// `rules.rs`): empty where the layout does not place the rules or the table is not found.
+    pub(crate) rule_kinds: OnceLock<Arc<std::collections::HashMap<u16, String>>>,
     /// What the checks found: worked out the first time it is needed, and again by [`Session::recheck`].
     health: Mutex<Option<Arc<Health>>>,
     /// Whether editing a build without a profile was allowed.
@@ -230,7 +238,11 @@ impl Session {
         let fingerprint = PluginFingerprint::read(&process, &plugin)?;
         let profile = if profiles_ignored() { None } else { profile_for(fingerprint) };
         let edition = profile.as_ref().map(|p| p.edition).or(game.edition);
-        let layout = edition.and_then(layout_for).ok_or(SessionError::UnsupportedEdition(edition))?;
+        // What the build lays out otherwise is a fact of the build, not a place to search for: kept with ScanOnly too.
+        let overrides = profile.as_ref().map(|profile| profile.layout.clone()).unwrap_or_default();
+        let layout = edition
+            .and_then(|edition| layout_of(edition, &overrides))
+            .ok_or(SessionError::UnsupportedEdition(edition))?;
         let hint = profile.as_ref().filter(|_| source == ArraySource::ProfileFirst).map(|p| &p.arrays);
         let arrays = calibrate(&process, &plugin, &layout, hint);
         if arrays.players.is_none() {
@@ -260,6 +272,9 @@ impl Session {
             loan_class: OnceLock::new(),
             own_memory: Mutex::new(None),
             pools_found: Mutex::new(Vec::new()),
+            runtime: OnceLock::new(),
+            transfer_manager: Mutex::new(None),
+            rule_kinds: OnceLock::new(),
             health: Mutex::new(None),
             unknown_build_allowed: AtomicBool::new(false),
             search_all: source == ArraySource::ScanOnly,
@@ -608,6 +623,9 @@ impl Session {
             loan_class: OnceLock::new(),
             own_memory: Mutex::new(None),
             pools_found: Mutex::new(Vec::new()),
+            runtime: OnceLock::new(),
+            transfer_manager: Mutex::new(None),
+            rule_kinds: OnceLock::new(),
             health: Mutex::new(None),
             unknown_build_allowed: AtomicBool::new(false),
             search_all: false,

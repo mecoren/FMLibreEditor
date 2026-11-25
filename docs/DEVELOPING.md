@@ -41,6 +41,24 @@ code). On Windows it puts no code of its own in the
 game; on macOS the game loads one small library of ours, the bridge (see
 [On macOS](#on-macos)).
 
+A transfer arranged for the game to make needs memory the game gives back to the C
+runtime's `free()` later, which memory of the editor's own would not survive: the move due
+on a day (on Windows), and any list larger than the game's own allocator hands out, such as
+the transfer manager's list of offers. The editor has the game's C runtime take that memory:
+it runs `_strdup` in the game, on a thread of its own, with a string of the size it needs,
+unlike any other, and checks the block `_strdup` took by that string; it gives a block back
+with the runtime's `free` the same way (`heap.rs`). On Windows that is `ucrtbase.dll`'s,
+run with `CreateRemoteThread` (see `Process::call`). macOS has no such call: the editor makes
+a bare Mach thread in the game whose registers call `pthread_create_from_mach_thread`, the
+one function macOS lets such a thread call, to start a thread like the game's own that runs
+the system's `strdup` or `free`; the bare thread then returns to address 0, and its fault
+goes to the editor alone, which ends it (`fmlibre-mem`'s `macos/call.rs`). That works on
+Apple silicon only: Rosetta does not let a thread's registers be set. These are functions the
+game has loaded; the editor writes no code into the game for them. The offer and the
+contract of such a transfer go in slots of the game's pools, as above (see `arranged.rs`).
+Until the day, the app refuses to move, swap or release the player another way: the game
+makes the transfer from the club he is at.
+
 Before every write it checks five things:
 - the game still has the save the editor read (see [When the game loads a save](#when-the-game-loads-a-save));
 - the object still belongs to the same person;
@@ -74,6 +92,33 @@ same object at the same place (read on Steam build 26385295, where loading the s
 Copy diagnostics (and `fmlibre-probe diagnostics`) says where the count was read, how it was found and what it is
 ("Saves loaded"), and its Writing line says when writes wait for Reload data.
 
+### National teams
+
+The Clubs tab lists the nations' national teams behind its National teams switch (`TeamsSwitch`), read from two arrays
+of containers in the game plugin's writable data (see [fm27-national-teams.md](recon/fm27-national-teams.md)). Where
+they are is a matter of the build, and a build profile names them under `[national_teams]` (`men` and `women`, the RVAs
+of their `(begin, end)` pairs); how a container reads is the layout's `[national]` section, in `layout.toml` and
+`layout-macos.toml` (the nation points at its containers 8 bytes earlier on Windows). A build whose profile has no
+`[national_teams]`, or whose arrays do not read as the game's (a container must point at a nation that points back at
+it, with the kind it is in; nearly all of them must), shows a note saying why in place of the list, and reads nothing
+else. The profiles that name them:
+Game Pass 0.9.2435.0, 0.9.2524.0 and 0.9.2562.0 and Steam builds 26577676, 26620374 and 26797085 on Windows, and
+Steam builds 26385295, 26620374 and 26797085 on macOS, Apple silicon. For another build, find the two arrays as the
+recon note says (`fmlibre-probe instances db::NATION` leads to the nations, which point at the containers; the arrays
+are the two pairs of pointers to them that sit next to the clubs' array: on each of those builds 0xA8 and 0xC0 past
+the players' pair, which `fmlibre-probe column game_plugin.dll+<RVA> 0x0C` shows as 251 UIDs each) and add them; the
+unit test `only_the_builds_read_place_the_national_teams` lists the builds that have them.
+
+Each container lists the senior team and the youth teams, laid out as a club's teams (`[team]`). A national team's
+profile reads them all (`Session::national_sides`) and edits each one's reputation: `reputation` is the senior team's,
+`team.<kind>.reputation` the one team of that kind in the container (`Place::NationalTeamOfKind`), for the kinds in
+`national::OTHER_KINDS`. A kind two teams of a container share is neither shown nor written. The app names the kinds by
+`national.teamKinds` in the languages' files, and a kind missing there as "Type N".
+
+The senior team's profile has Heal all, Inspire all and Refresh all for the players it lists, as a club's Squad tab
+has them: the `national_team_action` command reads the squad (`Session::national_squad`) and hands it to
+`act_on_players`, which `team_action` uses for a club's team too. The changes are one batch, undone as one.
+
 ### After an update of the game
 
 Each build of the game moves its static data. A build profile in `profiles/` (identified by `game_plugin`'s headers)
@@ -100,9 +145,14 @@ For a build without one, or where a place a profile names does not check out, th
     value for the day before sits some 0x2F000 bytes away;
   - the one that fits the witnesses better than every other: no more contracts after it, no fewer injuries, and
     better on one count. On a day on which no contract was signed and no injury began, the day before fits exactly
-    as well as the date, so this alone cannot tell them apart.
+    as well as the date, so this alone cannot tell them apart;
+  - of the dates none fits better than, the one held in more places than any other. Game Pass 0.9.2524.0 keeps a
+    value for the day after (`game_plugin.dll+0x53bb3b4`), which only an injury over on the day rules out: on a save
+    of 23 October 2026 none was, and the 24th fitted exactly as well as the 23rd, which three places held against its
+    one. Each value for another day seen so far was held in one place.
 
-  Otherwise none is used.
+  Otherwise none is used, as where two dates are held in as many places: right after a load the date's own variable
+  can be the only place that holds it.
 - **The retirement manager's static** where other builds keep it, as far from the players' array, checked by the
   name of the class its object has. Otherwise the plugin's writable data is searched for a pointer to an object of
   the class `RETIREMENT_MANAGER`, which takes about half a second.
@@ -133,16 +183,50 @@ Each check was tried against a layout broken on purpose (a field group moved by 
 such layout failed its check. A layout that changed is not found again automatically: its checks keep what they cover
 read-only until `profiles/fm27/layout.toml` is fixed.
 
+Some of what the layout places has no check of its own, and a change there only leaves something unread. The update
+of 17 November 2026 made two such changes:
+- The club finance record moved corporate facilities from 0x8A9 to 0x8AD. The full record is told from the smaller one
+  of the clubs outside the leagues being played by values that look real (`finances_look_real` in `clubs.rs`), so no
+  club's finances were read.
+- A team's tactics moved the list of tactics from 0x1010 to 0x1018 and the index of the one in use from 0x1028 to
+  0x1030, so no tactic was found in use, and the players' familiarity with it was not read (nor Max tactics offered).
+
+The Mac halves of Steam build 26620374 made the same two changes on the Mac layout's places: corporate facilities from
+0x8A9 to 0x8AD, and the tactics from 0x1000 and 0x1018 to 0x1008 and 0x1020.
+
+As the builds before keep the old places, the layout keeps them, and the profiles of the builds since say where theirs
+are, in `[layout.<section>]` tables: a session reads its build's layout with those fields in place of the layout's
+(`layout_of`). The smoke tests `clubs` (finances) and `tactics` notice either change. The update of 24 November 2026
+(Game Pass 0.9.2562.0, and Steam build 26797085 on Windows and on the Mac) kept both changes, and its profiles the same
+tables. A build without a profile is read with the layout's own places, so until its profile is out, such a build
+shows no club's finances and no tactic in use.
+
 #### On the day of an update
 
 1. Load a save in the updated game. If the probe finds values that read as two dates a day apart (the value the
-   game keeps for the day before), it says how it chose between them: check that the date it took is the one the game
-   shows, and that it read it where the other builds keep their date.
+   game keeps for the day before, or for the day after), it says how it chose between them: check that the date it
+   took is the one the game shows, and that it read it where the other builds keep their date.
 2. `fmlibre-probe profile --out profiles/fm27/<storefront>-<version>.toml` looks for everything as for a build
    without a profile, runs the checks with what it found, and writes the profile. It lists the values that read as a
    plausible date, and whether the guessed and the searched places of the retirement manager and of the game object
-   agree.
+   agree. It does not look for the tactics and training managers, the national teams' arrays or what the build lays
+   out otherwise (it keeps those of the built-in profile, where there is one; for a new build, find them as their
+   notes in the other profiles say), but it says whether the class of the full finance record is found: where the
+   game keeps finances for the clubs of the leagues being played and it is not, the record moved. Compare a club's
+   record (the pointer at +0x150 of the object `fmlibre-probe club UID` names, dumped with `fmlibre-probe dump`) with
+   what the build before read for the same club (an export of the clubs, `fmlibre-probe clubs --export`), and put
+   what moved under the profile's `[layout.club_finance]`; `fmlibre-probe fields club --stats` then finds the class.
+   Likewise, where `fmlibre-probe training-history <the human manager's club>` finds no tactic in use, follow the
+   tactics manager's map to the team's tactics as `[tactics]` in layout.toml describes it, and put what moved under
+   `[layout.tactics]`.
 3. Add the file to `BUILDS` in `crates/fmlibre-core/src/profile.rs`; a unit test fails until it is there.
+   A club's finances show no league prize money on the new build, and cannot change it, until someone has checked
+   that `fmlibre-probe prizes` lists the amounts the game's Rules pages show, and added `prize_money = true` to the
+   profile. The same goes for a club's sponsorship deals: `fmlibre-probe sponsorships <club UID>` has to list the
+   deals the game's Sponsorship screen shows, with its amounts and dates, before `sponsorships = true` goes in; and
+   for the Competitions tab's squad rules: `fmlibre-probe rules <a league's UID>` has to list the rules the game's
+   Competition Stages page lists for it, this season's and next season's, and a rule changed with `--next` has to show
+   on that page and come back from a save, before `squad_rules = true` goes in.
 4. Build the app (`npm run release`), and run the smoke tests on both storefronts (see
    [`tools/smoke`](../tools/smoke/README.md)).
 
@@ -166,6 +250,9 @@ bridge hooks nothing, patches nothing and reads none of the game's data. It only
 same user with the game's task port, macOS's handle to a process's memory. From there the
 editor works as it does on Windows: it reads with `mach_vm_read_overwrite`, writes with
 `mach_vm_write` into the game's heap only, and makes the same four checks before every write.
+It hands `mach_vm_write` less than a page at a time: given whole pages, the kernel puts pages
+of the editor's in place of the game's, splits the game's region around them, and reports the
+pieces as shared.
 
 The connect panel of the app sets the bridge up (**Set up the bridge**) or takes it out
 again. Setting up copies the bridge and the launcher to
@@ -258,6 +345,19 @@ its old value, with every check; one whose undo needed the game's memory as it w
 healing, a tie, a clause, a name...) stays as history. Clear history in the Changes view empties
 the file.
 
+How a career's players develop is kept there too, in `timeline\<storefront>-<UIDs of the human
+managers>.jsonl.gz` (see `Records` in `app/src-tauri/src/lib.rs` and
+`crates/fmlibre-core/src/timeline.rs`). As the lists are read, on connecting and on Reload data, a
+record is added to the end of the file when seven days of the game's time have passed since the
+last: every player's current and potential ability, transfer value and attributes (1–20), taken
+from the lists as read, so that it costs no further reading of the game. The first record holds
+every player whole; a later one only what changed, and the new players. Each record is one line
+of JSON, compressed on its own, so `gzip -dc` gives the file as lines. A date before the last
+record's means the game has gone back to an older save: that record is whole again, and the ones
+dated on or after it no longer count. Nothing is recorded without a human manager in the save, or
+where the checks of the players' values or of their attributes fail. Deleting the file starts the
+records afresh.
+
 The same file as the freezes (`frozen.json`) keeps the names the editor gave stadiums. The game keeps no stadium names in
 its saves and gives each stadium the name in its database whenever it loads one, so the app
 gives the new names again: on connecting, on a reload, and from its hold, which every 2 s
@@ -290,16 +390,17 @@ A development build (`cargo run`, `tauri dev`) keeps `frozen.json` and its expor
    time it starts after it was updated to that version; a language without the version shows
    it in English, and a version with no notes shows nothing.
 2. **Tag it and push the tag:** `git tag v0.1.0` and `git push origin v0.1.0`.
-3. **The `Release` workflow** (`.github/workflows/release.yml`) runs the checks and builds,
-   on GitHub's Windows and macOS machines:
+3. **The `Release` workflow** (`.github/workflows/release.yml`) builds, on GitHub's Windows
+   and macOS machines:
    - `FMLibreEditor-Setup.exe`, a per-user NSIS installer in English, Turkish, Spanish, German,
-     French, Italian, Japanese, Korean and Russian;
+     French, Italian, Japanese, Korean, Russian and Simplified Chinese;
    - `FMLibreEditor-portable.zip`;
    - `FMLibreEditor-macOS.zip`, the universal app with the bridge and its launcher;
    - `FMLibreEditor-macOS.app.tar.gz`, the same app, which installed macOS apps update from.
 
-   It opens a **draft** release with these files, `latest.json` and
-   `docs/release-notes.md` as its text.
+   Once CI has passed for the tagged commit (the checks are CI's, and are not run again), it
+   opens a **draft** release with these files, `latest.json` and `docs/release-notes.md` as its
+   text. The version bump's pull request builds none of them; the tag does.
 4. **Write what is new in the draft and publish it.** From then on, installed Windows copies
    and macOS apps of a version with the updater (any after 0.4.1) offer **Update** in their
    notice.
@@ -353,6 +454,7 @@ fmlibre-probe players --max-age 21 --export young.csv   # every match to a file,
 fmlibre-probe player 7458500                         # everything read for one player
 fmlibre-probe staff arteta                           # search staff; staff-member <id> for details; --export FILE as players
 fmlibre-probe clubs tottenham                        # search clubs; club <uid> for details; --export FILE as players
+fmlibre-probe national-teams italia --squad            # a nation's men's and women's teams, and the first one's squad; no writes
 fmlibre-probe fields player                          # what the editor can change (also: staff)
 fmlibre-probe get player 7458500                     # those fields' values for one player
 fmlibre-probe set player 7458500 attribute.finishing 18 --shown   # change one: this writes to the game
@@ -388,6 +490,11 @@ fmlibre-probe concerns --all                         # every reason to be unhapp
 fmlibre-probe captain 680 43425040 --restore         # make a player captain (--vice: vice-captain) and back
 fmlibre-probe prizes                                 # the prize money competitions pay, by final position and per match
 fmlibre-probe prizes 130286 --win 1234567 --restore  # change what a Süper Lig win pays and back: this writes too
+fmlibre-probe rules                                  # the competitions with squad rules; rules 130286 for the Süper Lig's
+fmlibre-probe rules 130286 --current 1 16 --restore  # change rule 1 of this season's list and back: this writes too
+fmlibre-probe rules 11 --where --sources             # where its lists are, and what each of the nation's records holds
+fmlibre-probe rules 1301394 --current 4 30 --restore # the Champions League's: no record keeps them, so the list alone
+fmlibre-probe sponsorships 2188                      # a club's sponsorship deals: kind, term, amounts (reads only)
 fmlibre-probe scan                                   # find arrays of game objects in game_plugin.dll
 fmlibre-probe refs 0x1a5a5396990 --span 0x3c8        # every pointer into an object (holders, lists, squads too)
 fmlibre-probe dump game_plugin.dll+0x1000 --len 0x100
@@ -403,7 +510,8 @@ arrays, the in-game date, the retirement manager and the game object the way it 
 
 Only `set`, `move`, `swap`, `release`, `staff-move`, `staff-job`, `staff-sign`, `staff-release`, `heal --heal`,
 `bans --lift`, `tie-set`, `tie-add`, `tie-remove`, `captain`, `cohesion --set`, `familiarity --set`,
-`training-history --max` and `prizes` with an amount to change write to the game. Unlike the app, the probe writes to a build without a profile too, as far as the checks allow, so
+`training-history --max`, `prizes` with an amount to change and `rules` with `--current` or `--next` write to the
+game. Unlike the app, the probe writes to a build without a profile too, as far as the checks allow, so
 that a new build can be mapped.
 - `set` changes one field after the checks above. Values are as stored:
   attributes run 0–100, or 1–20 with `--shown`.
@@ -411,10 +519,11 @@ that a new build can be mapped.
   staff without a club.
 - With `--restore`, each one puts the old values back straight away, to test
   without changing the save. `set`, `move`, `release`, `staff-release`, `heal`, `bans`, the `tie`
-  commands, `captain`, `cohesion`, `familiarity`, `training-history` and `prizes` also take `--hold <seconds>` to
-  wait first, so the
+  commands, `captain`, `cohesion`, `familiarity`, `training-history`, `prizes` and `rules` also take
+  `--hold <seconds>` to wait first, so the
   change can be looked at in the game. The Dynamics page shows a team's cohesion as the game last
-  worked it out, and works it out again only once the game moves on (Continue).
+  worked it out, and works it out again only once the game moves on (Continue); so do the pages that show this
+  season's squad rules.
 
 If Windows denies access, run the probe from an administrator terminal.
 

@@ -6,7 +6,9 @@ import { BridgeSetup } from "./BridgeSetup";
 import { CaGrowth } from "./CaGrowth";
 import { ChangesView, useChangeFilter, useChangeLog } from "./ChangesView";
 import { ClubBrowser } from "./ClubBrowser";
+import { NationalBrowser } from "./NationalBrowser";
 import { CommandPalette, Keys, SearchIcon, type Command, type Found, type FoundKind } from "./CommandPalette";
+import { CompetitionBrowser } from "./CompetitionBrowser";
 import { CompatibilityNotice } from "./CompatibilityNotice";
 import { CopyDiagnostics } from "./CopyDiagnostics";
 import { EntityRowMenu } from "./EntityRowMenu";
@@ -19,9 +21,11 @@ import {
   appText,
   changesText,
   clubListText,
+  competitionsText,
   growthText,
   homeText,
   meText,
+  nationalText,
   paletteText,
   playerListText,
   scoutingText,
@@ -40,6 +44,8 @@ import { MyPage } from "./MyPage";
 import { Standings } from "./Standings";
 import { matches, SHORTCUTS, viewShortcut, withShortcut } from "./shortcuts";
 import { StaffBrowser } from "./StaffBrowser";
+import { StarRequest, useStarRequest } from "./StarRequest";
+import { readTeams, TeamsSwitch, type Teams } from "./TeamsSwitch";
 import type {
   BridgeInfo,
   ClubSummary,
@@ -72,13 +78,25 @@ import "./styles/me.css";
 // The pages of a player's profile under its tabs: his profile as FM prints it, and the ones not read yet.
 import "./styles/player-pages.css";
 
-type View = "home" | "players" | "staff" | "clubs" | "standings" | "scouting" | "growth" | "changes" | "me";
+type View =
+  | "home"
+  | "players"
+  | "staff"
+  | "clubs"
+  | "competitions"
+  | "standings"
+  | "scouting"
+  | "growth"
+  | "changes"
+  | "me";
 
+// The national teams are listed in the Clubs tab, behind its switch (see `TeamsSwitch`), not in a tab of their own.
 const VIEWS: { id: View; label: string }[] = [
   { id: "home", label: homeText.nav },
   { id: "players", label: playerListText.nav },
   { id: "staff", label: staffListText.nav },
   { id: "clubs", label: clubListText.nav },
+  { id: "competitions", label: competitionsText.nav },
   { id: "standings", label: standingsText.nav },
   { id: "scouting", label: scoutingText.nav },
   { id: "growth", label: growthText.nav },
@@ -149,6 +167,9 @@ function App() {
   const [refrozen, setRefrozen] = useState<Refrozen | null>(null);
   const [view, setView] = useState<View>(() => restored("view", readView));
   useSnapshot("view", () => view);
+  // Which teams the Clubs tab lists: the clubs, or the nations' national teams.
+  const [teams, setTeams] = useState<Teams>(() => restored("teams", readTeams));
+  useSnapshot("teams", () => teams);
   // Whether the view on show is one that was asked for: a tab, a shortcut, the palette, or the view the window was in
   // before the language was switched. Until then the app is where it opened, on My club, and goes to the players
   // instead when the save has no club for that page (see `MyClub`).
@@ -166,6 +187,8 @@ function App() {
   const update = useUpdateCheck();
   // What this version brings: told once after an update, and again from the foot of the window or the palette.
   const whatsNew = useWhatsNew(update.current);
+  // The note that asks for a star on GitHub, once: it waits for a connection, and for an update or what's new to be told.
+  const starRequest = useStarRequest(connection !== null && update.notice === null && whatsNew.shown === null);
   // Whether Check for updates was pressed: only then does the foot of the window say what was found.
   const [askedUpdate, setAskedUpdate] = useState(false);
   // Whether the game has loaded a save, or gone back to its main menu, since the data was read.
@@ -286,7 +309,11 @@ function App() {
       : connection.writable
         ? appText.noteUnknownBuild
         : appText.noteReadOnly;
-  const editor = useMemo(() => ({ editable, readOnlyNote: note, onEdited: edited }), [editable, note, edited]);
+  const arrangesTransfers = connection?.arrangesTransfers ?? false;
+  const editor = useMemo(
+    () => ({ editable, readOnlyNote: note, arrangesTransfers, onEdited: edited }),
+    [editable, note, arrangesTransfers, edited],
+  );
 
   // With edits pending in the open profile, leaving for another view asks first.
   const show = (id: View) => {
@@ -296,10 +323,24 @@ function App() {
     }
   };
 
+  // The Clubs tab's switch between the clubs and the national teams: like another tab, it asks first while edits are
+  // pending in the open profile.
+  const showTeams = (next: Teams) => {
+    viewChosen.current = true;
+    if (next !== teams || view !== "clubs") {
+      askToLeave(() => {
+        setView("clubs");
+        setTeams(next);
+      });
+    }
+  };
+  const teamsSwitch = <TeamsSwitch teams={teams} onChange={showTeams} />;
+
   // A club's profile, opened from My club: the Clubs tab shows it.
   const openClub = (club: ClubSummary) => {
     viewChosen.current = true;
     setView("clubs");
+    setTeams("clubs");
     setRequest({ kind: "club", ask: { row: club } });
   };
 
@@ -329,6 +370,9 @@ function App() {
       askToLeave(() => {
         viewChosen.current = true;
         setView(VIEW_OF[found.kind]);
+        if (found.kind === "club") {
+          setTeams("clubs");
+        }
         setRequest(profileRequest(found));
       }),
     );
@@ -339,6 +383,9 @@ function App() {
       askToLeave(() => {
         viewChosen.current = true;
         setView(VIEW_OF[kind]);
+        if (kind === "club") {
+          setTeams("clubs");
+        }
         setRequest({ kind, ask: { query } });
       }),
     );
@@ -346,7 +393,8 @@ function App() {
   const game = detection?.games[0];
   const idle = busy === null;
   const searchable =
-    connection !== null && (view === "players" || view === "staff" || view === "clubs" || view === "changes");
+    connection !== null &&
+    (view === "players" || view === "staff" || view === "clubs" || view === "competitions" || view === "changes");
 
   // What the palette lists, read when it opens: the commands of the profile on show, then the lists, then the rest.
   const commands: Command[] = [];
@@ -371,6 +419,12 @@ function App() {
         run: () => show(id),
       }),
     );
+    // The national teams have no tab of their own: the Clubs tab lists them behind its switch.
+    commands.push({
+      id: "view-nationals",
+      label: paletteText.goTo(nationalText.nav),
+      run: () => showTeams("nationals"),
+    });
     if (searchable) {
       commands.push({ id: "find", label: paletteText.searchList, shortcut: SHORTCUTS.find, run: focusListSearch });
     }
@@ -533,6 +587,7 @@ function App() {
         {connection && saveChanged && <SaveChangedNotice busy={busy !== null} onReload={reload} />}
         {connection && refrozen && <FrozenNotice refrozen={refrozen} onDismiss={() => setRefrozen(null)} />}
         {error && <div className="banner">{error}</div>}
+        {starRequest.shown && <StarRequest onClose={starRequest.close} />}
 
         {connection ? (
           // All the lists stay mounted, so each keeps its search and selection while another is shown.
@@ -576,9 +631,18 @@ function App() {
                   <TabsContent value="clubs" forceMount className="contents">
                     <ClubBrowser
                       version={dataVersion}
-                      active={view === "clubs"}
+                      active={view === "clubs" && teams === "clubs"}
                       request={request?.kind === "club" ? request.ask : null}
+                      scope={teamsSwitch}
                     />
+                    <NationalBrowser
+                      version={dataVersion}
+                      active={view === "clubs" && teams === "nationals"}
+                      scope={teamsSwitch}
+                    />
+                  </TabsContent>
+                  <TabsContent value="competitions" forceMount className="contents">
+                    <CompetitionBrowser version={dataVersion} active={view === "competitions"} />
                   </TabsContent>
                   <TabsContent value="standings" forceMount className="contents">
                     <Standings version={dataVersion} active={view === "standings"} />

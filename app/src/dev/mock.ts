@@ -15,15 +15,34 @@ import type {
   CaptainRole,
   City,
   ClubTeam,
+  EarlierAbility,
+  EditEntity,
+  NationalProfile,
+  NationalSide,
+  NationalStatus,
+  NationalTeamSummary,
   ScoutRequest,
   SimilarRequest,
   SquadPlayer,
   TeamAction,
   TeamFreeze,
+  TeamReport,
   FreezeKind,
   ClubDetails,
   ClubFilter,
+  CompetitionPrizes,
+  CompetitionRules,
+  CompetitionRulesRead,
+  CompetitionRulesSet,
+  HeldRule,
+  RuleInput,
+  SquadRule,
   League,
+  LeaguePrizes,
+  ClubSponsorships,
+  Sponsorship,
+  LeaguePrizesSet,
+  PrizeInput,
   ClubPage,
   ClubStaffRow,
   ClubSummary,
@@ -49,6 +68,7 @@ import type {
   PlayerFilter,
   PlayerOrder,
   PlayerPage,
+  PlayerProgress,
   PlayerSummary,
   NameKind,
   PersonNames,
@@ -71,6 +91,7 @@ import type {
   MassOperationKind,
   MassPreview,
   MassReport,
+  ArrangedPreview,
   ClubName,
   MovePreview,
   OpportunityRequest,
@@ -1168,7 +1189,7 @@ const STAFF_ATTRIBUTE_ORDER = [
 const INTERNATIONAL = { caps: "caps", goals: "goals", u21_caps: "u21Caps", u21_goals: "u21Goals" } as const;
 
 /** The editable fields, as the real `edit_fields` lists them. */
-function fieldTable(entity: Entity): EditField[] {
+function fieldTable(entity: EditEntity): EditField[] {
   const field = (
     key: string,
     kind: EditField["kind"],
@@ -1195,6 +1216,14 @@ function fieldTable(entity: Entity): EditField[] {
   const reputation = ["home", "current", "world"].map((key) => field(`reputation.${key}`, "u16", 0, 10_000));
   const personality = PERSONALITY.map((key) => field(`personality.${key}`, "u8", 1, 20));
   const contract = [field("contract.wage", "i32", 0, 10_000_000), field("contract.expires", "date", 20000101, 21001231)];
+  if (entity === "nationalTeam") {
+    // As the real table: the senior team's, then each other kind of team's (kind 3 too, which the fixture has not).
+    const kinds = [3, 9, 33, 10, 18, 11, 12];
+    return ["reputation", ...kinds.map((kind) => `team.${kind}.reputation`)].map((key) => ({
+      ...field(key, "u16", 0, 10_000),
+      mass: false,
+    }));
+  }
   if (entity === "club") {
     return [
       field("reputation", "u16", 0, 10_000),
@@ -1579,7 +1608,19 @@ function profileOf(entity: Entity, uid: number): PlayerDetails | StaffDetails | 
  * The stored value of every field that can be edited now, as `read_values` returns it: like the real command it
  * leaves out contract fields without a contract, a contract end that is not set, and a club's missing finances.
  */
-function currentValues(entity: Entity, uid: number): FieldValues {
+function currentValues(entity: EditEntity, uid: number): FieldValues {
+  if (entity === "nationalTeam") {
+    const team = nationals.find((n) => n.uid === uid);
+    if (!team || team.reputation === null) {
+      return {};
+    }
+    const youth = Object.fromEntries(NATIONAL_YOUTH.map(({ kind }) => [`team.${kind}.reputation`, youthReputation(team, kind)]));
+    return { reputation: team.reputation, ...youth };
+  }
+  if (entity === "competition") {
+    // A competition has no fields: its squad rules are changed in the Competitions tab.
+    return {};
+  }
   const d = profileOf(entity, uid);
   const person = d as PlayerDetails & StaffDetails;
   const club = d as ClubDetails;
@@ -1680,7 +1721,16 @@ function currentValues(entity: Entity, uid: number): FieldValues {
 }
 
 /** Stores `value` as the game would: what the list rows show in them, the rest on top of the profiles. */
-function writeValue(entity: Entity, uid: number, key: string, value: number): void {
+function writeValue(entity: EditEntity, uid: number, key: string, value: number): void {
+  if (entity === "nationalTeam") {
+    const team = nationals.find((n) => n.uid === uid);
+    if (team && key === "reputation") {
+      team.reputation = value;
+    } else if (team && /^team\.\d+\.reputation$/.test(key)) {
+      youthReputations.set(`${team.uid}.${key.split(".")[1]}`, value);
+    }
+    return;
+  }
   const [group, name = ""] = key.split(".");
   if (entity === "club") {
     const club = clubs.find((c) => c.uid === uid);
@@ -1727,8 +1777,14 @@ function writeValue(entity: Entity, uid: number, key: string, value: number): vo
 }
 
 /** `apply_edits`: every edit is checked and written on its own, like the real command, with the same messages. */
-function applyEdits(entity: Entity, uid: number, edits: FieldEdit[]): ApplyReport {
-  const name = profileOf(entity, uid).name;
+function applyEdits(entity: EditEntity, uid: number, edits: FieldEdit[]): ApplyReport {
+  if (entity === "competition") {
+    throw failure("app.notFound", `No competition with id ${uid}`, { entity, uid });
+  }
+  const name =
+    entity === "nationalTeam"
+      ? (nationals.find((n) => n.uid === uid) ?? (() => { throw failure("app.notFound", `No national team ${uid}`, { entity, uid }); })()).name
+      : profileOf(entity, uid).name;
   const report: ApplyReport = { applied: [], failed: [] };
   for (const edit of edits) {
     const field = fieldTable(entity).find((f) => f.key === edit.field);
@@ -2040,6 +2096,62 @@ function releaseClubStaff(clubUid: number): MassReport {
   return report;
 }
 
+/**
+ * `plan_club_staff_move`: the fixture club's staff as moving all of them to the club `toUid` would leave them, the
+ * manager first, each with why they stay: as for a release, a place at `toUid` taken, or taken by one of them before.
+ */
+function planClubStaffMove(clubUid: number, toUid: number): ClubStaffRow[] {
+  const from = clubs.find((c) => c.uid === clubUid);
+  const to = clubs.find((c) => c.uid === toUid);
+  if (!from || !to) {
+    throw notFound("club", from ? toUid : clubUid);
+  }
+  if (clubUid === toUid) {
+    throw failure("move.sameClub", "the player is at this club already");
+  }
+  if (from.women !== to.women) {
+    throw failure("move.menAndWomen", "one club is a men's club and the other a women's club");
+  }
+  const members = staff
+    .filter((s) => s.clubUid === clubUid)
+    .sort((a, b) => Number(b.job === MANAGER) - Number(a.job === MANAGER));
+  // Who takes the new club's place for a manager or a director of football, by job.
+  const taken = new Map<number, StaffSummary>();
+  return members.map((member) => {
+    try {
+      planStaffRelease(member.uid);
+      planStaffMove(member.uid, toUid);
+      const job = member.job ?? 0;
+      const first = taken.get(job);
+      if (first) {
+        const [code, what] =
+          job === MANAGER ? ["staff.managerTaken", "a manager"] : ["staff.directorTaken", "a director of football"];
+        const message = `the club has ${what} already (the member of staff with id ${first.uid})`;
+        throw failure(code, message, { uid: first.uid, name: first.name });
+      }
+      if (job === MANAGER || job === DIRECTOR_OF_FOOTBALL) {
+        taken.set(job, member);
+      }
+      return { ...member, stays: null };
+    } catch (e) {
+      // The checks fail the way the real commands do, with a failure.
+      return { ...member, stays: e as Failure };
+    }
+  });
+}
+
+/** `move_club_staff`: every fixture member of staff of the club that the plan moves, moved as one batch. */
+function moveClubStaff(clubUid: number, toUid: number): MassReport {
+  const batch = nextMassId++;
+  const report: MassReport = { batch, applied: 0, failed: [] };
+  for (const row of planClubStaffMove(clubUid, toUid).filter((row) => row.stays === null)) {
+    moveStaff(row.uid, toUid);
+    changes[changes.length - 1].batch = batch;
+    report.applied++;
+  }
+  return report;
+}
+
 function undoChange(id: number): LoggedChange {
   const entry = changes.find((c) => c.id === id);
   if (!entry) {
@@ -2058,6 +2170,25 @@ function undoChange(id: number): LoggedChange {
     // An earlier change is written back as a new edit would be, but the mock has no memory of the game as it was: it
     // puts the old value back without looking at what the game holds.
     writeValue(entry.entity, entry.uid, entry.field, entry.old);
+    entry.undoneAt = Date.now();
+    return { ...entry };
+  }
+  const prizeStage = prizeUndo.get(entry.id);
+  if (prizeStage) {
+    // The real Undo writes the stage's settings back as they were, for every club in the league.
+    const place = Number(entry.field.split(".")[2]);
+    if (Number.isInteger(place)) {
+      prizeStage.byPosition[place - 1] = entry.old;
+    } else {
+      prizeStage[entry.field.slice("prize.".length) as "win" | "draw" | "loss"] = entry.old;
+    }
+    entry.undoneAt = Date.now();
+    return { ...entry };
+  }
+  const ruleBack = ruleUndo.get(entry.id);
+  if (ruleBack) {
+    // The real Undo writes the count back to the season's list and to the nation's rules.
+    ruleBack();
     entry.undoneAt = Date.now();
     return { ...entry };
   }
@@ -2214,6 +2345,24 @@ function roomMakers(clubUid: number): RoomMaker[] {
 }
 
 /**
+ * Refuses moving any of the players `uids` while a transfer arranged for him waits for its day, as the app does: the
+ * game makes it from the club he is at.
+ */
+function refuseWhileArranged(...uids: (number | undefined)[]) {
+  const waiting = changes.some(
+    (change) =>
+      change.entity === "player" &&
+      uids.includes(change.uid) &&
+      change.moved?.arranged !== undefined &&
+      change.undoneAt === null &&
+      numberFromDate(GAME_DATE) < change.moved.arranged,
+  );
+  if (waiting) {
+    throw failure("arrange.underWay", "the player already has a move agreed, or an offer not yet answered");
+  }
+}
+
+/**
  * `plan_club_move`: the checks of the real command that the fixtures can have, with its messages. With `release`,
  * that player of the club makes room: he must be one `room_makers` lists.
  */
@@ -2223,6 +2372,7 @@ function planMove(uid: number, clubUid: number, terms: MoveTerms, fee?: number, 
   if (!player) {
     throw notFound("player", uid);
   }
+  refuseWhileArranged(uid, release);
   if (!to) {
     throw notFound("club", clubUid);
   }
@@ -2421,6 +2571,72 @@ function movePlayer(uid: number, clubUid: number, terms: MoveTerms, fee?: number
   return { ...logged };
 }
 
+/**
+ * `plan_arranged_transfer`: the checks of a move that the fixtures can have (the terms, the clubs' kinds), and what the
+ * game would make on its next day: the contract is the terms given, or the player's own.
+ */
+function planArranged(uid: number, clubUid: number, terms: MoveTerms, fee?: number): ArrangedPreview {
+  const player = players.find((p) => p.uid === uid);
+  if (!player) {
+    throw notFound("player", uid);
+  }
+  if (player.clubUid === null) {
+    throw failure("move.freeAgent", "the player is a free agent, with no club to leave or swap");
+  }
+  const moved = planMove(uid, clubUid, terms, fee);
+  // His own contract, copied: the terms given change it.
+  const own = currentValues("player", uid);
+  const seasonEnds = GAME_DATE.month <= 6 ? GAME_DATE.year : GAME_DATE.year + 1;
+  return {
+    from: moved.from!,
+    to: moved.to,
+    fee: fee ?? 0,
+    moveDay: numberFromDate(addDays(GAME_DATE, 1)),
+    contract: {
+      wage: terms.wage ?? own["contract.wage"] ?? 0,
+      expires: terms.expires ?? own["contract.expires"] ?? (seasonEnds + 1) * 10_000 + 630,
+      squadStatus: own["contract.squad_status"] ?? 4,
+    },
+  };
+}
+
+/**
+ * `arrange_transfer`: logs the transfer as a change of the player's `club`, as a move is logged, but leaves him where
+ * he is: the game moves him on its next day.
+ */
+function arrangePlayer(uid: number, clubUid: number, terms: MoveTerms, fee?: number): LoggedChange {
+  const preview = planArranged(uid, clubUid, terms, fee);
+  const player = players.find((p) => p.uid === uid)!;
+  const id = changes.length + 1;
+  moveUndo.set(id, {
+    row: { club: player.club, clubUid: player.clubUid, contractExpires: player.contractExpires },
+    written: written.get(`player:${uid}`),
+    paid: [],
+  });
+  const logged: LoggedChange = {
+    id,
+    at: Date.now(),
+    name: player.name,
+    entity: "player",
+    uid,
+    field: "club",
+    old: preview.from.uid,
+    new: preview.to.uid,
+    undoneAt: null,
+    earlier: false,
+    undoable: true,
+    batch: null,
+    moved: {
+      from: preview.from.name,
+      to: preview.to.name,
+      ...(preview.fee > 0 && { fee: preview.fee }),
+      arranged: preview.moveDay,
+    },
+  };
+  changes.push(logged);
+  return { ...logged };
+}
+
 /** `plan_release`: the checks of the real command that the fixtures can have, with its messages; names his club. */
 function planRelease(uid: number): ClubName {
   const player = players.find((p) => p.uid === uid);
@@ -2430,6 +2646,7 @@ function planRelease(uid: number): ClubName {
   if (player.clubUid === null) {
     throw failure("move.freeAgent", "the player is a free agent, with no club to leave or swap");
   }
+  refuseWhileArranged(uid);
   const from = clubs.find((c) => c.uid === player.clubUid)!;
   return { uid: from.uid, name: from.name };
 }
@@ -2481,6 +2698,7 @@ function planSwap(uid: number, otherUid: number): ClubToClub {
   if (player.clubUid === other.clubUid) {
     throw failure("move.sameClub", "the player is at this club already");
   }
+  refuseWhileArranged(uid, otherUid);
   const from = clubs.find((c) => c.uid === player.clubUid)!;
   const to = clubs.find((c) => c.uid === other.clubUid)!;
   return { from: { uid: from.uid, name: from.name }, to: { uid: to.uid, name: to.name } };
@@ -2684,11 +2902,13 @@ function clubSquads(clubUid: number): ClubTeam[] {
       concerned.set(mate, (concerned.get(mate) ?? 0) + 1);
     }
   }
+  const humanClub = staff.some((member) => member.isHuman && member.clubUid === clubUid);
   return fixtureTeams(clubUid).map((team, index) => ({
     index,
     kind: team.kind,
     ageLimit: team.ageLimit,
     ...captainsOf(clubUid, index, team.uids),
+    humanClub,
     players: team.uids.map((uid): SquadPlayer => {
       const row = players.find((p) => p.uid === uid)!;
       const d = details(row);
@@ -2807,10 +3027,75 @@ function undoCaptain(entry: LoggedChange): void {
   captainsSet.set(undo.key, undo.before);
 }
 
+/** What Team at its best and Destroy do, in order. */
+const TEAM_STEPS: Partial<Record<TeamAction, readonly TeamAction[]>> = {
+  atItsBest: ["heal", "inspire", "refresh", "maxCohesion", "maxTactics"],
+  destroy: ["demoralize", "exhaust", "minCohesion", "minTactics"],
+};
+
 /** `team_action`: the action on every player of the fixture team, logged as one batch like a mass edit. */
-function teamAction(clubUid: number, index: number, action: TeamAction): MassReport {
+function teamAction(clubUid: number, index: number, action: TeamAction): TeamReport {
+  const team = fixtureTeam(clubUid, index);
+  const players = team.players;
+  const steps = TEAM_STEPS[action];
+  // As the real command finds it: only a team whose tactic a human picks has one the editor reads.
+  const noTactics = () => failure("team.noTactics", "the editor cannot read how well the team knows its tactic");
+  if (!steps) {
+    if (action === "minTactics" && !team.humanClub) {
+      return { batch: nextMassId++, applied: 0, failed: [], skipped: [] };
+    }
+    return { ...actOnPlayers(players, action), skipped: [] };
+  }
+  // Team at its best and Destroy: each step under one batch, the steps that cannot run left out and named.
+  const batch = nextMassId++;
+  const report: TeamReport = { batch, applied: 0, failed: [], skipped: [] };
+  for (const step of steps) {
+    if (step === "heal" && !players.some((player) => player.injuries > 0)) {
+      report.skipped.push({ action: step, reason: failure("team.nobodyInjured", "nobody in the team is injured") });
+      continue;
+    }
+    if (step === "minTactics" && !team.humanClub) {
+      report.skipped.push({ action: step, reason: noTactics() });
+      continue;
+    }
+    const done = actOnPlayers(players, step, batch);
+    report.applied += done.applied;
+    report.failed.push(...done.failed);
+  }
+  return report;
+}
+
+/** `national_team_action`: Heal all, Inspire all or Refresh all for the players the senior team lists. */
+function nationalTeamAction(uid: number, action: TeamAction): MassReport {
+  if (action !== "heal" && action !== "inspire" && action !== "refresh") {
+    throw failure("national.action", "A national team has Heal all, Inspire all and Refresh all only.");
+  }
+  return actOnPlayers(nationalProfile(uid, 0).squad.players, action);
+}
+
+/** `batch_traits_team`: adds or removes preferred moves for players in a fixture team. */
+function batchTraitsTeam(
+  clubUid: number,
+  index: number,
+  addTraits: number[],
+  removeTraits: number[],
+): MassReport {
   const team = fixtureTeam(clubUid, index);
   const batch = nextMassId++;
+  const report: MassReport = { batch, applied: 0, failed: [] };
+  const values: [string, number][] = [
+    ...addTraits.map((bit): [string, number] => [`trait.${bit}`, 1]),
+    ...removeTraits.map((bit): [string, number] => [`trait.${bit}`, 0]),
+  ];
+  for (const player of team.players) {
+    setValues(player, values, report);
+  }
+  return report;
+}
+
+/** The action on every one of `players`, logged as one batch like a mass edit. */
+function actOnPlayers(players: readonly SquadPlayer[], action: TeamAction, batch = nextMassId++): MassReport {
+  const team = { players };
   const report: MassReport = { batch, applied: 0, failed: [] };
   if (action === "heal") {
     for (const player of team.players.filter((p) => p.injuries > 0)) {
@@ -2826,14 +3111,15 @@ function teamAction(clubUid: number, index: number, action: TeamAction): MassRep
     }
     return report;
   }
-  if (action === "maxCohesion") {
-    // Those with an entry for the club, and not at the top already.
+  if (action === "maxCohesion" || action === "minCohesion") {
+    // Those with an entry for the club, and not there already: Destroy's 1 makes nobody's better.
+    const value = action === "maxCohesion" ? 100 : 1;
     for (const player of team.players) {
       const old = cohesionOf(player.uid);
-      if (old === null || old === 100) {
+      if (old === null || (value === 100 ? old >= value : old <= value)) {
         continue;
       }
-      cohesionSet.set(player.uid, 100);
+      cohesionSet.set(player.uid, value);
       changes.push({
         id: changes.length + 1,
         at: Date.now(),
@@ -2842,13 +3128,65 @@ function teamAction(clubUid: number, index: number, action: TeamAction): MassRep
         uid: player.uid,
         field: "cohesion",
         old,
-        new: 100,
+        new: value,
         undoneAt: null,
         earlier: false,
         undoable: true,
         batch,
       });
       report.applied++;
+    }
+    return report;
+  }
+  if (action === "minTactics") {
+    // Every player who plays here: 10 for each option of his record and nothing for his shapes or his training reads 4.
+    for (const player of team.players.filter((p) => p.playsHere)) {
+      const old = tacticsOf(player.uid);
+      if (old <= 4) {
+        continue;
+      }
+      tacticsSet.set(player.uid, 4);
+      changes.push({
+        id: changes.length + 1,
+        at: Date.now(),
+        name: player.name,
+        entity: "player",
+        uid: player.uid,
+        field: "tactics",
+        old,
+        new: 4,
+        undoneAt: null,
+        earlier: false,
+        undoable: true,
+        batch,
+      });
+      report.applied++;
+    }
+    return report;
+  }
+  if (action === "demoralize" || action === "exhaust") {
+    // Each value at Destroy's, where it is better than that now: a lower one (or a higher jadedness) stays.
+    const worst: [string, number, "atMost" | "atLeast"][] =
+      action === "demoralize"
+        ? [
+            ["morale", 1, "atMost"],
+            ["contract.happiness", -100, "atMost"],
+            ["contract.playing_time_happiness", -100, "atMost"],
+          ]
+        : [
+            ["condition", 0, "atMost"],
+            ["match_sharpness", 3_500, "atMost"],
+            ["jadedness", 1_000, "atLeast"],
+          ];
+    for (const player of team.players) {
+      const now = currentValues("player", player.uid);
+      const values = worst
+        .filter(([field, value, way]) => {
+          const old = now[field];
+          return old !== undefined && (way === "atMost" ? old > value : old < value);
+        })
+        .map(([field, value]): [string, number] => [field, value]);
+      setValues(player, values, report);
     }
     return report;
   }
@@ -3384,6 +3722,112 @@ const clubs: ClubSummary[] = CLUBS.flatMap((name, i) => {
 /** The fixture tables' own clubs, which no list shows: the standings fixtures draw from them. */
 clubs.push(...tableClubs);
 
+/**
+ * The national teams of the fixture nations, men's and women's. Add `?nationals=off` (or `?nationals=unreadable`) to the
+ * address of the dev page to see the tab as it is on a build of the game that has no place for them.
+ */
+const nationals: NationalTeamSummary[] = ALL_NATIONS.flatMap((name, i) => {
+  const nationUid = 1000 + i;
+  const code = name.slice(0, 3).toUpperCase();
+  return [
+    { uid: nationUid, name, code, nationUid, women: false, reputation: 9200 - i * 650, players: 23 },
+    { uid: 2_000_200_000 + i, name, code, nationUid, women: true, reputation: 7400 - i * 500, players: 23 },
+  ];
+});
+
+/**
+ * The youth teams of every fixture national team, in the game's order: kind, age limit (none for some, as in the game)
+ * and share of the senior team's reputation. Their reputations, once read or written, are kept by team UID and kind.
+ */
+const NATIONAL_YOUTH: readonly { kind: number; ageLimit: number | null; share: number }[] = [
+  { kind: 9, ageLimit: 23, share: 0.8 },
+  { kind: 33, ageLimit: null, share: 0.75 },
+  { kind: 10, ageLimit: 21, share: 0.7 },
+  { kind: 18, ageLimit: 20, share: 0.6 },
+  { kind: 11, ageLimit: 19, share: 0.5 },
+  { kind: 12, ageLimit: null, share: 0.4 },
+];
+const youthReputations = new Map<string, number>();
+
+/** The reputation of the youth team of kind `kind` of the national team `team`. */
+function youthReputation(team: NationalTeamSummary, kind: number): number {
+  const key = `${team.uid}.${kind}`;
+  const share = NATIONAL_YOUTH.find((youth) => youth.kind === kind)?.share ?? 0.5;
+  return youthReputations.get(key) ?? Math.round((team.reputation ?? 0) * share);
+}
+
+/** What the tab says of the fixture: it has national teams, unless the address of the page says it has not. */
+function mockNationalStatus(): NationalStatus {
+  const asked = new URLSearchParams(window.location.search).get("nationals");
+  if (asked === "off" || asked === "unreadable") {
+    return { available: false, reason: asked === "off" ? "build" : "unreadable", teams: 0 };
+  }
+  return { available: true, teams: nationals.length };
+}
+
+/**
+ * A national team with its teams, and the players of the one of kind `kind` (the senior team by default): the fixture's
+ * players of its nation, those under the age limit for a youth team, as the game lists a squad.
+ */
+function nationalProfile(uid: number, kind: number | null): NationalProfile {
+  const team = nationals.find((n) => n.uid === uid);
+  if (!team) {
+    throw failure("app.notFound", `No national team with id ${uid}`, { entity: "nationalTeam", uid });
+  }
+  const youth = NATIONAL_YOUTH.find((candidate) => candidate.kind === kind);
+  const ageLimit = youth?.ageLimit ?? null;
+  const ofNation = players.filter((p) => p.nationUid === team.nationUid && (isWoman(p.uid) ?? false) === team.women);
+  // A youth team lists the young players of the nation; one without an age limit lists none in the fixture.
+  const squadOf = (side: { ageLimit: number | null } | undefined) =>
+    side === undefined ? ofNation : side.ageLimit === null ? [] : ofNation.filter((p) => (p.age ?? 99) <= side.ageLimit!);
+  const listed = squadOf(youth);
+  const squad: SquadPlayer[] = listed.map((row) => {
+    const d = details(row);
+    return {
+      ...row,
+      playsHere: true,
+      loan: null,
+      condition: d.condition,
+      matchSharpness: d.matchSharpness,
+      jadedness: d.jadedness,
+      morale: d.morale,
+      cohesion: null,
+      tactics: null,
+      trains: false,
+      concernedTeammates: 0,
+      injuries: d.injuries.length,
+      bans: d.bans.length,
+      attributesFrozen: false,
+      fitnessFrozen: false,
+      positionsFrozen: false,
+    };
+  });
+  const teams: NationalSide[] = [
+    { index: 0, kind: 0, ageLimit: null, reputation: team.reputation ?? 0, players: ofNation.length },
+    ...NATIONAL_YOUTH.map((side, i) => ({
+      index: i + 1,
+      kind: side.kind,
+      ageLimit: side.ageLimit,
+      reputation: youthReputation(team, side.kind),
+      players: squadOf(side).length,
+    })),
+  ];
+  const shown = teams.find((side) => side.kind === (youth?.kind ?? 0))!;
+  return {
+    team: { ...team, players: ofNation.length },
+    teams,
+    squad: {
+      index: shown.index,
+      kind: shown.kind,
+      ageLimit,
+      captain: null,
+      viceCaptain: null,
+      humanClub: false,
+      players: squad,
+    },
+  };
+}
+
 /** Whether `club` keeps to `filter`, as the real `ClubFilter::matches` has it; `leagues` leaves the league out. */
 function clubMatches(club: ClubSummary, filter: ClubFilter, leagues = false): boolean {
   const nation = filter.nation?.trim();
@@ -3394,6 +3838,352 @@ function clubMatches(club: ClubSummary, filter: ClubFilter, leagues = false): bo
     (filter.minReputation === undefined || (club.reputation !== null && club.reputation >= filter.minReputation)) &&
     (filter.maxReputation === undefined || (club.reputation !== null && club.reputation <= filter.maxReputation))
   );
+}
+
+/**
+ * What the fixture leagues pay, by UID, as the editor changed them: the amounts read from FM27 for #123, a list by
+ * position as long as the league has clubs (the Premier League's, cut short or carried on), and for one league a stage
+ * that pays per match only, in several groups alike.
+ */
+const leaguePrizeSets = new Map<number, CompetitionPrizes>();
+
+/** The stage of a league prize change, by the change's id, which its Undo writes the old amount back into. */
+const prizeUndo = new Map<number, CompetitionPrizes["stages"][number]>();
+
+const PREMIER_LIST = [
+  53_100_000, 50_400_000, 47_700_000, 45_000_000, 42_400_000, 39_800_000, 37_100_000, 34_500_000, 31_900_000, 29_100_000,
+  26_500_000, 23_800_000, 21_200_000, 18_600_000, 15_900_000, 13_300_000, 10_700_000, 7_900_000, 5_300_000, 2_600_000,
+];
+
+function mockLeague(club: ClubSummary): CompetitionPrizes | null {
+  const uid = club.leagueUid;
+  if (uid === null) {
+    return null;
+  }
+  const kept = leaguePrizeSets.get(uid);
+  if (kept) {
+    return kept;
+  }
+  const places = clubs.filter((c) => c.leagueUid === uid).length;
+  const stage = (byPosition: number[], win = 0, draw = 0, loss = 0, count = 1, future = false) => ({
+    future,
+    count,
+    byPosition,
+    win,
+    draw,
+    loss,
+  });
+  const league: CompetitionPrizes = {
+    uid,
+    name: club.league ?? "",
+    shortName: null,
+    nationUid: null,
+    nation: club.leagueNation,
+    stages:
+      uid === 12
+        ? // The second division: per match only, in two groups alike, and a play-off not started yet.
+          [stage([], 114_699, 57_964, 1_229, 2), stage([2_147_580, 2_147_580, 2_147_580], 0, 0, 0, 1, true)]
+        : [stage(Array.from({ length: Math.max(places, 2) }, (_, at) => PREMIER_LIST[Math.min(at, 19)] - at * 1000))],
+  };
+  leaguePrizeSets.set(uid, league);
+  return league;
+}
+
+/** `club_sponsorships`: made-up deals, as the game's Sponsorship screen names them; the first club's list is empty. */
+function mockSponsorships(uid: number): ClubSponsorships {
+  if (clubs[0]?.uid === uid) {
+    return { unavailable: null, deals: [] };
+  }
+  const deal = (
+    kind: number,
+    name: string | null,
+    start: [number, number, number],
+    end: [number, number, number],
+    perSeason: number,
+    years: number,
+    percent = 0,
+  ): Sponsorship => ({
+    kind,
+    name,
+    start: { year: start[0], month: start[1], day: start[2] },
+    end: { year: end[0], month: end[1], day: end[2] },
+    years,
+    total: perSeason * years,
+    perSeason,
+    percent,
+    rises: kind === 22,
+    reputation: 6000,
+    ended: end[0] <= 2026,
+  });
+  return {
+    unavailable: null,
+    deals: [
+      deal(22, "Kit Manufacturer", [2021, 7, 1], [2027, 6, 30], 143_171, 6, 15),
+      deal(17, null, [2025, 7, 2], [2028, 6, 30], 0, 3),
+      deal(1, "Main Kit", [2026, 6, 1], [2027, 6, 30], 257_709, 1),
+      deal(11, "Back of Shirt", [2026, 7, 1], [2027, 6, 30], 42_951, 1, 35),
+      deal(12, "Shorts", [2025, 7, 1], [2026, 6, 30], 73_017, 1),
+    ],
+  };
+}
+
+/** `league_prizes`: what the league of the club `uid` pays. */
+function mockLeaguePrizes(uid: number): LeaguePrizes {
+  const club = clubs.find((c) => c.uid === uid);
+  return { unavailable: null, league: club ? mockLeague(club) : null };
+}
+
+/** `set_league_prizes`: sets `amounts` in the stage `index` of the club's league, logging each amount changed. */
+function setLeaguePrizes(uid: number, index: number, amounts: PrizeInput[]): LeaguePrizesSet {
+  const club = clubs.find((c) => c.uid === uid)!;
+  const league = mockLeague(club)!;
+  const stage = league.stages[index];
+  const logged: LoggedChange[] = [];
+  const batch = amounts.length > 1 ? 900 + changes.length : null;
+  for (const amount of amounts) {
+    const field = amount.kind === "place" ? `prize.place.${amount.place}` : `prize.${amount.kind}`;
+    const old = amount.kind === "place" ? stage.byPosition[amount.place - 1] : stage[amount.kind];
+    if (amount.kind === "place") {
+      stage.byPosition[amount.place - 1] = amount.pounds;
+    } else {
+      stage[amount.kind] = amount.pounds;
+    }
+    const change: LoggedChange = {
+      id: changes.length + 1,
+      at: Date.now(),
+      name: club.name,
+      entity: "club",
+      uid,
+      field,
+      old,
+      new: amount.pounds,
+      undoneAt: null,
+      earlier: false,
+      undoable: true,
+      batch,
+      prize: { league: league.name, leagueUid: league.uid, settings: stage.count },
+    };
+    changes.push(change);
+    prizeUndo.set(change.id, stage);
+    logged.push({ ...change });
+  }
+  return { changes: logged, league: structuredClone(league) };
+}
+
+/** A squad rule of the fixtures: of the kind the game numbers `kind` and calls `name`, at most (-1) or at least (1) `value`. */
+function squadRule(kind: number, name: string, compare: -1 | 1, value: number, more: Partial<SquadRule> = {}): SquadRule {
+  return {
+    kind,
+    name,
+    compare,
+    value,
+    condition: null,
+    conditionCompetition: null,
+    source: { value, fromYear: null, toYear: null },
+    unsaved: false,
+    ...more,
+  };
+}
+
+/** A competition of the fixtures, with the same rules next season unless `next` gives others (null for no list). */
+function ruledCompetition(
+  uid: number,
+  name: string,
+  nation: [number, string] | null,
+  level: number | null,
+  current: SquadRule[],
+  next: SquadRule[] | null | undefined = undefined,
+  sharedWith: number[] = [],
+): CompetitionRules {
+  return {
+    uid,
+    name,
+    shortName: null,
+    nationUid: nation?.[0] ?? null,
+    nation: nation?.[1] ?? null,
+    level,
+    season: 2026,
+    // Türkiye's seasons turn on 20 June, England's on 25 June.
+    seasonTurn: nation === null ? null : { month: 6, day: nation === ENGLAND ? 25 : 20 },
+    current,
+    next: next === undefined ? structuredClone(current) : next,
+    sharedWith,
+    // A competition of no nation whose rules no record keeps is one whose every rule says so.
+    unsaved: current.length > 0 && current.every((rule) => rule.unsaved),
+    registration: current.some((rule) => rule.unsaved) ? { days: 6, most: 25 } : null,
+  };
+}
+
+const TURKIYE: [number, string] = [799, "Türkiye"];
+const ENGLAND: [number, string] = [765, "England"];
+
+/** The 2. Lig's rules, which its two groups are played under too: the squad's size is not in the nation's rules as such. */
+const secondLeagueRules = () => [
+  squadRule(21, "all_foreign_players_in_squad", -1, 6),
+  squadRule(87, "goalkeepers_in_squad", -1, 3),
+  squadRule(9, "max_squad_size", -1, 30, { source: null }),
+];
+
+/**
+ * The competitions the mock has squad rules for (`competition_rules`), as the editor changed them: the Süper Lig's as
+ * FM27 lists them, a division whose groups share its lists, a cup whose rules are for the teams of a division, a
+ * league with a wage among its rules and a continent's competition with no list for next season.
+ */
+const ruledCompetitions: CompetitionRules[] = [
+  ruledCompetition(130286, "Trendyol Süper Lig", TURKIYE, 0, [
+    squadRule(21, "all_foreign_players_in_squad", -1, 14),
+    squadRule(368, "foreign_over_24_players_in_squad", -1, 10, {
+      condition: "1yol",
+      source: { value: 10, fromYear: 2026, toYear: 2027 },
+    }),
+    squadRule(209, "under_23_national_players_in_squad", 1, 4, {
+      condition: "Tk24",
+      source: { value: 4, fromYear: 2026, toYear: null },
+    }),
+    squadRule(87, "goalkeepers_in_squad", -1, 3),
+    squadRule(230, "domestic_goalkeepers_in_squad", 1, 2),
+    squadRule(9, "max_squad_size", -1, 28),
+  ]),
+  ruledCompetition(463479, "Trendyol 1. Lig", TURKIYE, 1, [
+    squadRule(21, "all_foreign_players_in_squad", -1, 8),
+    squadRule(4, "all_foreign_players_in_match_squad", -1, 6),
+    squadRule(87, "goalkeepers_in_squad", -1, 3),
+    squadRule(9, "max_squad_size", -1, 28),
+  ]),
+  ruledCompetition(463481, "Nesine 2. Lig", TURKIYE, 2, secondLeagueRules(), undefined, [463485, 463486]),
+  ruledCompetition(463485, "Nesine 2. Lig Beyaz Grup", TURKIYE, 2, secondLeagueRules(), undefined, [463481, 463486]),
+  ruledCompetition(463486, "Nesine 2. Lig Kırmızı Grup", TURKIYE, 2, secondLeagueRules(), undefined, [463481, 463485]),
+  ruledCompetition(130284, "Ziraat Türkiye Kupası", TURKIYE, 0, [
+    squadRule(4, "all_foreign_players_in_match_squad", -1, 9, { condition: "tfrd", conditionCompetition: 130286 }),
+    squadRule(4, "all_foreign_players_in_match_squad", -1, 6, { condition: "tfrd", conditionCompetition: 463479 }),
+    squadRule(2, "all_foreign_players_in_11", -1, 5, { condition: "dtcm" }),
+  ]),
+  ruledCompetition(11, "Premier League", ENGLAND, 0, [
+    squadRule(9, "max_squad_size", -1, 25),
+    squadRule(41, "homegrown_players_15_21_from_nation", 1, 8),
+    squadRule(310, "over_21_players_with_over_40_first_team_apps_in_match_squad", -1, 5),
+    squadRule(502, "weekly_wage_for_youth_contract", -1, 71_940_388),
+    squadRule(77, "keepers_on_bench", 1, 1),
+  ]),
+  ruledCompetition(
+    1301394,
+    "UEFA Champions League",
+    null,
+    0,
+    // As in the game: no record keeps UEFA's rules, the game makes them itself, and the editor holds a change of them.
+    [
+      squadRule(87, "goalkeepers_in_squad", 1, 2, { source: null, unsaved: true }),
+      squadRule(38, "homegrown_players_15_21_from_club", 1, 4, { source: null, unsaved: true }),
+      squadRule(39, "homegrown_players_15_21_from_nation", 1, 8, { source: null, unsaved: true }),
+      squadRule(9, "max_squad_size", -1, 25, { source: null, unsaved: true }),
+    ],
+    [],
+  ),
+  ruledCompetition(2000321669, "FIFA Intercontinental Cup", null, 0, [squadRule(165, "min_squad_size", 1, 23)], null),
+];
+
+/** What puts a squad rule's count back, by the id of the change that set it. */
+const ruleUndo = new Map<number, () => void>();
+
+/** The rules the mock's editor holds: of the competitions whose rules no record keeps. */
+let heldRules: HeldRule[] = [];
+
+/** Holds `value` for the rule `rule` of `competition`, which held `before`; back at the game's own count, lets go. */
+function holdRule(competition: CompetitionRules, season: RuleInput["season"], rule: SquadRule, value: number, before: number) {
+  const holder = Math.min(competition.uid, ...competition.sharedWith);
+  const same = (h: HeldRule) =>
+    h.competition === holder && h.season === season && h.kind === rule.kind && h.compare === rule.compare &&
+    h.condition === rule.condition && h.conditionCompetition === rule.conditionCompetition;
+  const original = heldRules.find(same)?.original ?? before;
+  heldRules = heldRules.filter((h) => !same(h));
+  if (value !== original) {
+    heldRules.push({
+      competition: holder,
+      season,
+      kind: rule.kind,
+      compare: rule.compare,
+      condition: rule.condition,
+      conditionCompetition: rule.conditionCompetition,
+      value,
+      original,
+    });
+  }
+}
+
+/** `competition_rules`: the fixtures' squad rules, after the time a read of the game's memory takes. */
+async function mockCompetitionRules(again: boolean): Promise<CompetitionRulesRead> {
+  await new Promise((resolve) => setTimeout(resolve, again ? 600 : 300));
+  return { unavailable: null, competitions: structuredClone(ruledCompetitions), held: structuredClone(heldRules) };
+}
+
+/** `set_competition_rules`: sets rules of a competition, and of those played under the same lists, logging each. */
+function setCompetitionRules(uid: number, inputs: RuleInput[]): CompetitionRulesSet {
+  const competition = ruledCompetitions.find((c) => c.uid === uid);
+  if (!competition) {
+    throw failure("rule.notRead", "The competition's squad rules have not been read: read them again.");
+  }
+  const sharing = ruledCompetitions.filter((c) => c.uid === uid || competition.sharedWith.includes(c.uid));
+  const logged: LoggedChange[] = [];
+  const batch = inputs.length > 1 ? 900 + changes.length : null;
+  for (const input of inputs) {
+    const listOf = (c: CompetitionRules) => (input.season === "current" ? c.current : c.next);
+    const rule = listOf(competition)?.[input.rule];
+    if (!rule || rule.kind !== input.kind || rule.value !== input.from) {
+      throw failure("app.dataChanged", "This data has changed in the game; reload and try again.");
+    }
+    if (rule.source === null && !rule.unsaved) {
+      throw failure("rule.noSource", "The nation's rules as a save keeps them hold no such rule.", { kind: rule.kind });
+    }
+    const held = rule.unsaved;
+    if (held) {
+      holdRule(competition, input.season, rule, input.value, input.from);
+    }
+    const set = (value: number) =>
+      sharing.forEach((c) => {
+        const shared = listOf(c)?.[input.rule];
+        if (shared) {
+          shared.value = value;
+          shared.source = shared.source && { ...shared.source, value };
+        }
+      });
+    set(input.value);
+    const division = rule.conditionCompetition;
+    const change: LoggedChange = {
+      id: changes.length + 1,
+      at: Date.now(),
+      name: competition.name,
+      entity: "competition",
+      uid,
+      field: `rule.${input.season}.${rule.name ?? `kind${rule.kind}`}`,
+      old: input.from,
+      new: input.value,
+      undoneAt: null,
+      earlier: false,
+      undoable: true,
+      batch,
+      rule: {
+        held,
+        season: input.season,
+        year: competition.season === null ? null : competition.season + (input.season === "next" ? 1 : 0),
+        kind: rule.kind,
+        kindName: rule.name,
+        compare: rule.compare,
+        condition: rule.condition,
+        conditionCompetition: ruledCompetitions.find((c) => c.uid === division)?.name ?? null,
+        nation: competition.nation,
+        shared: competition.sharedWith.length,
+      },
+    };
+    changes.push(change);
+    ruleUndo.set(change.id, () => {
+      set(input.from);
+      if (held) {
+        holdRule(competition, input.season, rule, input.from, input.value);
+      }
+    });
+    logged.push({ ...change });
+  }
+  return { changes: logged, competitions: structuredClone(ruledCompetitions), held: structuredClone(heldRules) };
 }
 
 /** `club_leagues`: the leagues the clubs `filter` selects play in, by nation, a nation's best known first. */
@@ -3912,6 +4702,68 @@ function growthWatchPlayers(uids: number[]): GrowthRows {
   return growthRows();
 }
 
+/**
+ * The records the app keeps of the career: `?norecords` for a career whose first record is today's, and
+ * `?recordsoff` for one it keeps none of. Otherwise fourteen, four weeks apart, the last a week ago; of every fifth
+ * player only the last three, as of one who joined the game lately.
+ */
+const recordsAsked = new URLSearchParams(window.location.search);
+const RECORDS = recordsAsked.has("recordsoff") ? "off" : recordsAsked.has("norecords") ? "none" : "kept";
+
+/**
+ * How a fixture player developed: the young rose, the old fell, the rest hardly moved, and a few attributes went with
+ * them. The last point is what he is now, so the profile and the records agree.
+ */
+function playerProgress(player: PlayerSummary): PlayerProgress {
+  if (gameDate === null) {
+    return { dates: [], series: {}, recording: false };
+  }
+  const now = details(player);
+  const next = random(player.uid + 77);
+  const count = RECORDS !== "kept" ? 0 : player.uid % 5 === 0 ? 3 : 14;
+  const dates = Array.from({ length: count }, (_, at) => addDays(GAME_DATE, -7 - 28 * (count - 1 - at)));
+  dates.push(GAME_DATE);
+  const age = player.age ?? 26;
+  const perRecord = age < 24 ? 1.5 : age > 31 ? -1.1 : 0.15;
+  // Walked back from what he is now: the value on each date, the last being today's.
+  const back = (today: number, step: number, least: number, most: number) =>
+    dates.map((_, at) => Math.max(least, Math.min(most, Math.round(today - step * (count - at)))));
+  const ability = back(now.currentAbility, perRecord, 1, 200);
+  const series: PlayerProgress["series"] = {
+    current_ability: ability,
+    potential_ability: dates.map(() => now.potentialAbility),
+    // The value follows the ability, steeply.
+    value: ability.map((value) => Math.round((value / 100) ** 5 * 900_000)),
+  };
+  for (const key of ATTRIBUTES) {
+    const today = now.attributes[key]?.value;
+    if (today === undefined) {
+      continue;
+    }
+    // One attribute in four moved, by one or two, at one of the records.
+    const moved = next() < 0.25 && count > 0;
+    const [by, at] = [1 + Math.floor(next() * 2), Math.floor(next() * count)];
+    const before = Math.max(1, Math.min(20, today - Math.sign(perRecord) * by));
+    series[key] = dates.map((_, index) => (moved && index <= at ? before : today));
+  }
+  return { dates, series, recording: RECORDS !== "off" };
+}
+
+/** What the current ability of each of the players `uids` was at the oldest record of the last year. */
+function squadProgress(uids: number[]): EarlierAbility[] {
+  const day = (date: FmDate) => Date.UTC(date.year, date.month - 1, date.day) / 86_400_000;
+  return uids.flatMap((uid) => {
+    const player = players.find((p) => p.uid === uid);
+    const progress = player && playerProgress(player);
+    if (!progress || progress.dates.length < 2) {
+      return [];
+    }
+    const at = progress.dates.findIndex((date) => day(date) >= day(GAME_DATE) - 365);
+    const currentAbility = progress.series.current_ability[at];
+    return currentAbility === null ? [] : [{ uid, date: progress.dates[at], currentAbility }];
+  });
+}
+
 export async function mockInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   await new Promise((resolve) => setTimeout(resolve, 150));
   switch (command) {
@@ -3969,6 +4821,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         knownBuild: !unknownBuild,
         // The fixtures know who is a woman, as a layout that places the gender flags does.
         genderKnown: true,
+        arrangesTransfers: true,
         health: mockHealth(),
       };
       mockConnection = info;
@@ -4084,8 +4937,32 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       const page: ClubPage = { total: hits.length, rows: hits.slice(0, limit) };
       return page as T;
     }
+    case "national_status":
+      return mockNationalStatus() as T;
+    case "search_national_teams": {
+      const query = String(args?.query ?? "");
+      const limit = Number(args?.limit ?? 200);
+      const words = fold(query).split(/\s+/).filter(Boolean);
+      const hits = nationals
+        .filter((n) => String(n.uid) === query.trim() || words.every((w) => fold(`${n.name} ${n.code ?? ""}`).includes(w)))
+        .filter((n) => args?.women === undefined || args?.women === null || n.women === args.women)
+        .sort((a, b) => (b.reputation ?? -1) - (a.reputation ?? -1) || a.name.localeCompare(b.name));
+      return { total: hits.length, rows: hits.slice(0, limit) } as T;
+    }
+    case "national_squad":
+      return nationalProfile(Number(args?.uid), args?.kind === undefined || args?.kind === null ? null : Number(args.kind)) as T;
     case "club_leagues":
       return mockLeagues((args?.filter ?? {}) as ClubFilter) as T;
+    case "club_sponsorships":
+      return mockSponsorships(Number(args?.club)) as T;
+    case "league_prizes":
+      return mockLeaguePrizes(Number(args?.club)) as T;
+    case "set_league_prizes":
+      return setLeaguePrizes(Number(args?.club), Number(args?.stage), (args?.amounts ?? []) as PrizeInput[]) as T;
+    case "competition_rules":
+      return (await mockCompetitionRules(Boolean(args?.again))) as T;
+    case "set_competition_rules":
+      return setCompetitionRules(Number(args?.competition), (args?.changes ?? []) as RuleInput[]) as T;
     case "club_details": {
       const uid = Number(args?.uid);
       const club = clubs.find((c) => c.uid === uid);
@@ -4127,8 +5004,18 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       }
       return details(player) as T;
     }
+    case "player_progress": {
+      const uid = Number(args?.uid);
+      const player = players.find((p) => p.uid === uid);
+      if (!player) {
+        throw notFound("player", uid);
+      }
+      return playerProgress(player) as T;
+    }
+    case "squad_progress":
+      return squadProgress((args?.uids as number[] | undefined) ?? []) as T;
     case "edit_fields":
-      return fieldTable(args?.entity as Entity) as T;
+      return fieldTable(args?.entity as EditEntity) as T;
     case "freeze_money": {
       const club = Number(args?.club);
       if (args?.frozen) {
@@ -4290,9 +5177,9 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return answer as T;
     }
     case "read_values":
-      return currentValues(args?.entity as Entity, Number(args?.uid)) as T;
+      return currentValues(args?.entity as EditEntity, Number(args?.uid)) as T;
     case "apply_edits":
-      return applyEdits(args?.entity as Entity, Number(args?.uid), (args?.edits ?? []) as FieldEdit[]) as T;
+      return applyEdits(args?.entity as EditEntity, Number(args?.uid), (args?.edits ?? []) as FieldEdit[]) as T;
     case "recall_loan":
       return recallLoan(Number(args?.uid)) as T;
     case "extend_contract":
@@ -4322,6 +5209,14 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     case "plan_club_move": {
       const terms = (args?.terms ?? {}) as MoveTerms;
       return planMove(Number(args?.uid), Number(args?.club), terms, args?.fee as number, args?.release as number) as T;
+    }
+    case "plan_arranged_transfer": {
+      const terms = (args?.terms ?? {}) as MoveTerms;
+      return planArranged(Number(args?.uid), Number(args?.club), terms, args?.fee as number) as T;
+    }
+    case "arrange_transfer": {
+      const terms = (args?.terms ?? {}) as MoveTerms;
+      return arrangePlayer(Number(args?.uid), Number(args?.club), terms, args?.fee as number) as T;
     }
     case "move_player": {
       const terms = (args?.terms ?? {}) as MoveTerms;
@@ -4359,6 +5254,10 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return clubStaffRows(Number(args?.club)) as T;
     case "release_club_staff":
       return releaseClubStaff(Number(args?.club)) as T;
+    case "plan_club_staff_move":
+      return planClubStaffMove(Number(args?.club), Number(args?.to)) as T;
+    case "move_club_staff":
+      return moveClubStaff(Number(args?.club), Number(args?.to)) as T;
     case "plan_club_swap":
       return planSwap(Number(args?.uid), Number(args?.other)) as T;
     case "plan_release":
@@ -4461,6 +5360,15 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return growthApply(1, false) as T;
     case "growth_fill":
       return growthApply(0, true) as T;
+    case "batch_traits_team":
+      return batchTraitsTeam(
+        Number(args?.club),
+        Number(args?.team),
+        (args?.addTraits as number[]) ?? [],
+        (args?.removeTraits as number[]) ?? [],
+      ) as T;
+    case "national_team_action":
+      return nationalTeamAction(Number(args?.uid), args?.action as TeamAction) as T;
     case "swap_players":
       return swapPlayers(Number(args?.uid), Number(args?.other)) as T;
     default:

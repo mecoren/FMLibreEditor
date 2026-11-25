@@ -3,7 +3,8 @@
 A free, open-source live editor for **Football Manager 27**. Edit players, staff and clubs
 while the game runs.
 
-Works on **Windows** (Xbox / Game Pass and Steam) and **macOS** (Steam).
+Works on **Windows** (Xbox / Game Pass and Steam) and **macOS** (Steam). The Epic Games Store
+version on Windows is supported as an experiment, since we cannot test it ourselves.
 
 [![Latest release](https://img.shields.io/github/v/release/tozmoz/FMLibreEditor?label=release)](https://github.com/tozmoz/FMLibreEditor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/tozmoz/FMLibreEditor/total)](https://github.com/tozmoz/FMLibreEditor/releases)
@@ -22,24 +23,55 @@ findings about FM27's data are all welcome. See [Contributing](#contributing).
 - **macOS:**
   [FMLibreEditor-macOS.zip](https://github.com/tozmoz/FMLibreEditor/releases/latest/download/FMLibreEditor-macOS.zip)
 
-How to install and use it: [docs/INSTALL.md](docs/INSTALL.md).
+How to install and use it: [docs/INSTALL.md](docs/INSTALL.md). How the Windows builds are
+signed: [Code signing policy](#code-signing-policy).
 
 ## What it does
 
 - Browse, search and filter every player, member of staff and club; clubs by nation, league
   and reputation.
+- See and change the prize money a club's league pays this season, by final position and per
+  win, draw and loss, in the club's finances: for every club in that league, until the game sets
+  the next season up with its own amounts. So far on the versions of the game it was checked on:
+  Steam builds 26340721, 26577676, 26620374 and 26797085 on Windows, Steam builds 26340721,
+  26385295, 26620374 and 26797085 on Apple silicon Macs, and Game Pass 0.9.2409.0, 0.9.2435.0,
+  0.9.2524.0 and 0.9.2562.0; the others say why there is nothing yet.
+- See and change a competition's squad rules in the Competitions tab: how many foreign players a
+  squad may register, how many goalkeepers, how many players in all, and what a team may pick for
+  a match, this season's and next season's apart. A change is kept in the save; UEFA's Champions,
+  Europa and Conference League keep their rules in none, so the editor holds a change of them and
+  writes it again each time it connects. So far on Game Pass 0.9.2524.0 and 0.9.2562.0 and Steam
+  builds 26620374 and 26797085 on Apple silicon Macs, where it was checked; the other versions say
+  why there is nothing yet.
+- See a club's sponsorship deals in its finances, read only: each deal by the name the game gives its
+  kind, what it pays per season and in all, its term, and what a relegation changes. Shown on Game
+  Pass 0.9.2524.0 and 0.9.2562.0, Steam build 26340721 on Windows and 26385295 on Apple silicon Macs;
+  the others say why there is nothing yet.
+- See each nation's men's and women's national team in the Clubs tab (its **National teams**
+  switch), the players the game lists for its senior team and its reputation, which can be edited,
+  and heal, inspire or refresh its senior team's squad. So far on Windows (Game Pass 0.9.2435.0,
+  0.9.2524.0 and 0.9.2562.0, Steam builds 26577676, 26620374 and 26797085) and on Steam for macOS,
+  builds 26385295, 26620374 and 26797085 on Apple silicon; the other versions of the game say why
+  there are none yet.
 - Opens on **My club**: the club you manage, its money, who needs a look (the injured, the
   banned, low morale, the tired, unrest, contracts about to end) and the actions on the whole
   team one click away. With no club of your own, pick one to follow.
+- See how a player develops: the app notes every player's abilities, value and attributes about
+  once a week of the game's time, whenever it reads the game, and a profile's **Development** tab
+  draws them over time and lists the attributes that changed. A note under his abilities, arrows
+  beside the attributes and a club's squad say who gained and who lost over the last year.
 - Find anyone from anywhere: **Ctrl+K** (**⌘K** on macOS) opens one search over players, staff,
-  clubs and the app's commands. The tabs (Ctrl+1 to 6), the list's search (Ctrl+F), Edit
+  clubs and the app's commands. The tabs (Ctrl+1 to 7), the list's search (Ctrl+F), Edit
   (Ctrl+E), Apply (Ctrl+S) and Reload data (Ctrl+R) have shortcuts too, with ⌘ on macOS.
 - Edit attributes, abilities, positions, personality, traits, contracts with their bonuses and
   clauses, reputation, finances, stadiums and more.
 - Extend a player's or a member of staff's contract by five years in one click; the mass edit adds
   years to many contracts at once.
 - Heal injuries, lift bans, remove unhappiness, prevent retirement, raise morale and fitness,
-  max out attributes, set captains, for one player or a whole team.
+  max out attributes, set captains, for one player or a whole team. **Team at its best** heals,
+  inspires and refreshes a whole team and takes its cohesion and tactic to the top in one press,
+  and **Destroy**, after a question, does the other way round; one Undo takes either back.
+  **Batch traits** gives every player of a team the traits you pick, or takes them away.
 - Freeze a player's attributes, energy and match sharpness, a whole team's from its squad
   tab, or a club's money: while the app runs, they do not go down, and the app freezes them
   again when you connect to that save another time.
@@ -48,8 +80,11 @@ How to install and use it: [docs/INSTALL.md](docs/INSTALL.md).
 - Rename a player: first, last, common and full name. The game keeps names in its saves, so a
   new name stays once you save.
 - Transfer, swap or release players, sign free agents, and move staff between clubs in their
-  own job or another (doctors, analysts and directors of football too), or sign staff who have
-  no club.
+  own job or another (doctors, analysts and directors of football too), one by one or a club's
+  whole staff at once, or sign staff who have no club.
+- Arrange a transfer for the game to make on its next day (Windows, and Macs with Apple
+  silicon): the game moves the player, pays the fee, and keeps the move in his career history,
+  with this season's matches at his old club, as it does for its own transfers.
 - Mass edit many at once, with a preview; undo any change.
 - Export the player, staff or club list, with its search and filters, to CSV or JSON for a
   spreadsheet or your own tools: attributes, positions, personality, contracts, club finances
@@ -103,6 +138,34 @@ much of FM27's data was worked out.
 FMLibreEditor is not affiliated with or endorsed by Sports Interactive or SEGA. Memory-layout
 leads come from GPL-3.0 project:
 [fm-editor](https://github.com/barak14/fm-editor) by barak14
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
+
+Windows signing is being set up: the Windows builds of the releases so far are not signed yet.
+Once it is in place, the installer and the programs in it are signed only when they are built
+by this repository's [release workflow](.github/workflows/release.yml) on GitHub Actions, from
+the source code in this repository. The macOS app is signed and notarized with the
+maintainer's Apple Developer ID.
+
+Team roles:
+
+- Committers and reviewers: [tozmoz](https://github.com/tozmoz), the maintainer. Every pull
+  request from anyone else is reviewed by the maintainer before it is merged.
+- Approvers: [tozmoz](https://github.com/tozmoz). Each release will be approved by hand before
+  it is signed.
+
+Privacy: this program will not transfer any information to other networked systems unless
+specifically requested by the user or the person installing or operating it. The one
+exception it makes on its own: when it starts (at most once every six hours), and when
+**Check for updates** is pressed, it asks GitHub's public API for the latest FMLibreEditor
+release, sending nothing about you, your computer or your game. An update is downloaded from
+GitHub only when you click **Update**. The app reads and changes the memory of the Football
+Manager 27 process it connects to and nothing else on your system; on disk it writes only its
+own settings, its change history and its records of how your careers' players develop, and the
+exports you ask for.
 
 ## License
 

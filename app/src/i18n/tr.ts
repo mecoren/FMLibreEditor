@@ -6,6 +6,7 @@
 
 import type {
   Concern,
+  EditEntity,
   Entity,
   MassOperationKind,
   MassPreview,
@@ -113,6 +114,13 @@ const checkName = (key: string | undefined) => {
 const jobName = (code: string | undefined) => (tr.jobs as Partial<Record<number, string>>)[Number(code)] ?? code;
 
 const errors: ErrorTexts = {
+  "team.nobodyInjured": () => "Bu takımda sakat oyuncu yok.",
+  "team.noCohesion": () =>
+    "Editör bu takımın uyumunu okuyamıyor: oyunun bu sürümü bunun için kontrol edilmedi ya da oyuncuların hiçbirinin " +
+    "kulüple uyumu yok.",
+  "team.noTactics": () =>
+    "Editör bu takımın taktiğini ne kadar bildiğini okuyamıyor: oyunun bu sürümü bunun için kontrol edilmedi ya da " +
+    "takım senin seçtiğin bir taktiği oynamıyor.",
   "edit.unknownField": (p) => `Burada “${p.field}” adında düzenlenebilir bir alan yok.`,
   "edit.outOfRange": (p) => `${field(p.field)} için ${p.value} geçersiz: ${p.min} ile ${p.max} arasında olmalı.`,
   "edit.notADate": (p) => `${p.value}, ${field(p.field)} için geçerli bir tarih değil.`,
@@ -146,6 +154,12 @@ const errors: ErrorTexts = {
     "Düzenleyici, oyunun bu sürümünde sözleşmeleri nerede tuttuğunu bulamıyor; bu yüzden serbest oyuncuya sözleşme veremiyor.",
   "sign.poolFull": () =>
     "Oyunun başka bir sözleşmeye yeri yok; yer, oyun günler geçtikçe kendi sözleşmelerini yaptıkça açılır. Oyunda bir gün ilerleyip tekrar deneyin.",
+  "arrange.unknown": () => "Düzenleyici, oyunun bu sürümünde transferlerin nerede tutulduğunu bulamıyor.",
+  "arrange.underWay": () => "Oyuncunun anlaşılmış bir transferi ya da henüz yanıtlanmamış bir teklifi var.",
+  "arrange.noMemory": () =>
+    "Düzenleyici bunun için oyunda bellek alamadı: Sistem, oyunun kendi işlevlerini düzenleyici için çalıştırmasına izin vermedi.",
+  "arrange.made": () =>
+    "Oyun bu transferi zaten yaptı ya da ayarlanırken yazılanları değiştirdi: geri alınamaz.",
   "sign.noModel": () =>
     "Kulübün A takımında yeni sözleşmeye örnek alınacak, olağan sözleşmeli bir oyuncu yok.",
   "sign.noDate": () => "Düzenleyici oyun içi tarihi okuyamıyor; yeni sözleşme o tarihte başlar.",
@@ -624,6 +638,9 @@ export const tr: Strings = {
     "stadium.seating": "Oturma kapasitesi",
     "stadium.used": "Kullanılan kapasite",
     "stadium.expansion": "Genişleme kapasitesi",
+    "prize.win": "Galibiyet başına lig para ödülü",
+    "prize.draw": "Beraberlik başına lig para ödülü",
+    "prize.loss": "Mağlubiyet başına lig para ödülü",
   },
 
   profile: {
@@ -1136,6 +1153,36 @@ export const tr: Strings = {
     release: "Hepsini serbest bırak",
     releasing: "Serbest bırakılıyor…",
     cancel: "İptal",
+
+    moveAll: "Tüm personeli taşı",
+    moveAllTitle:
+      "Siz ve yönetim dışında kulübün bütün personelini bir kerede başka bir kulübe taşı; önce bir pencere sorar",
+    moveNone: "Bu kulübün personelinden taşınabilecek kimse yok",
+    moved: (count, club) => `${format(count)} personel ${club} kulübüne taşındı`,
+    undoMoveTitle: "Taşınan personeli sözleşmeleriyle bu kulübe geri getir",
+    moveTitle: "Tüm personeli taşı",
+    moveSearch: "Personelin taşınacağı kulübü ara",
+    movePick: "Personelin taşınacağı kulübü seçin.",
+    movePlanning: "Kimlerin taşınabileceğine bakılıyor…",
+    movePlan: (count, club) => `${format(count)} personel ${club} kulübüne taşınır`,
+    moveNobody: (club) => `Bu kulübün personelinden ${club} kulübüne taşınabilecek kimse yok.`,
+    moveStays: {
+      managerTaken: (club) => `${club} kulübünün teknik direktörü var`,
+      directorTaken: (club) => `${club} kulübünün futbol direktörü var`,
+      yourClub: (club) => `${club} kulübünü siz yönetiyorsunuz`,
+      other: "Taşınamaz",
+    },
+    moveDoes: [
+      "Her biri yeni kulübe görevinin olduğu yerde katılır: sağlık, antrenörlük ya da gözlem bölümüne",
+      "Görevi, maaşı ve sözleşme bitişi aynı kalır; her sözleşme oyundaki tarihle başlar",
+      "Teknik direktör ya da futbol direktörü yalnızca yeni kulüpteki yeri boşsa katılır; burada boşalan yer, kulüp " +
+        "doldursun diye boş kalır",
+      "Siz, yönetim ve editörün taşıyamadıkları kalır",
+      "Değişiklikler bölümünde listelenir; tek geri alma hepsini bu kulübe geri getirir",
+    ],
+    moveHint: "Hepsini taşı düğmesine basana kadar oyunda hiçbir şey değişmez.",
+    move: "Hepsini taşı",
+    moving: "Taşınıyor…",
   },
 
   clubList: {
@@ -1177,6 +1224,245 @@ export const tr: Strings = {
       minReputation: "En düşük itibar",
       maxReputation: "En yüksek itibar",
     },
+  },
+  /** The Clubs tab's national teams: each nation's men's and women's team, its senior team's squad and reputation. */
+  national: {
+    /** The button of the Clubs tab's switch that lists them, and the palette's command to go there. */
+    nav: "Milli takımlar",
+    switchLabel: "Kulüpler veya milli takımlar",
+    search: "Ada, koda veya UID'ye göre milli takım ara",
+    summary: (total, shown) =>
+      total > shown ? `Milli takımlar: ${format(total)} · itibara göre ilk ${shown} gösteriliyor` : `Milli takımlar: ${format(total)}`,
+    /** The message under an empty table; `filtered` is whether a filter is in effect. */
+    empty: (query, filtered) => {
+      if (query === "") {
+        return filtered ? "Bu filtreye uyan milli takım yok." : "Milli takım bulunamadı.";
+      }
+      return filtered ? `“${query}” aramasına ve bu filtreye uyan milli takım yok.` : `“${query}” aramasına uyan milli takım yok.`;
+    },
+    /** The small tag on a women's team. */
+    women: "Kadın",
+    columns: {
+      name: "Ülke",
+      code: "Kod",
+      reputation: "İtibar",
+      players: "Oyuncu",
+      uid: "UID",
+    },
+    filters: {
+      /** The label of the select of which teams to show. */
+      kind: "Gösterilecek takımlar",
+      all: "Tüm takımlar",
+      men: "Erkek takımları",
+      women: "Kadın takımları",
+    },
+    /** In the header of a profile, by the name. */
+    womensTeam: "Kadın milli takımı",
+    mensTeam: "Erkek milli takımı",
+    reputationShort: "İTB",
+    reputationTitle: "A takımın itibarı, 0 ile 10.000 arası",
+    teamKinds: { 0: "A takım", 9: "U23", 10: "U21", 18: "U20", 11: "U19", 12: "U18" },
+    teamType: (kind) => `Tür ${kind}`,
+    teamsLabel: "Bu milli takımın takımları",
+    teamReputation: (team) => `İtibar (${team})`,
+    teamReputationTitle: "Bu takımın itibarı, 0 ile 10.000 arası",
+    squadHeading: (team, count) => `${team}: ${format(count)} oyuncu`,
+    squadLabel: (team) => `Milli takım oyuncuları: ${team}`,
+    squadNote: "Oyunun bu takım için listelediği oyuncular, oyunun sırasıyla. Çağrılar, kaptanlar ve teknik direktörün sözleşmesi burada düzenlenmez.",
+    actionsHint: "İşlemler A takımın listelediği tüm oyunculara uygulanır. Geri alma Değişiklikler bölümünde de var.",
+    noTeams: "Oyun bu milli takım için hiçbir takım tutmuyor, bu yüzden gösterilecek kadro veya itibar yok.",
+    reading: "Kadro okunuyor…",
+    noPlayers: "Oyun bu takım için oyuncu listelemiyor.",
+    /** Where the tab cannot show national teams: why, for a version of the game the editor has not been checked with. */
+    unavailableTitle: "Milli takımlar oyunun bu sürümünde kullanılamıyor",
+    unavailableBuild: "Oyunun bu sürümünün milli takımları nerede tuttuğunu henüz kimse bulmadı; bu yüzden editör yanlış belleği okumak yerine hiçbirini göstermiyor.",
+    unavailableUnreadable: "Editör, oyunun bu sürümünde milli takımları beklediği yere baktı ama bulduğu şey oyunun verisine benzemiyor; bu yüzden hiçbirini göstermiyor.",
+  },
+
+  leaguePrizes: {
+    title: "Lig para ödülü",
+    league: (league) => `Bu sezon ${league} ödemeleri`,
+    reading: "Ligin para ödülleri oyundan okunuyor… İlk seferde yarım dakika ya da daha uzun sürebilir.",
+    readAgain: "Yeniden oku",
+    readAgainTitle: "Tutarları oyundan yeniden oku: o zamandan beri başlayan bir aşama da ödeme yapıyor olabilir",
+    paysNothing: "Kulübün ligi bu sezon ne sezon sonu sıralamasına göre ne de maç başına para ödülü ödüyor.",
+    stageStarted: "Oynanan aşama",
+    stageFuture: "Henüz başlamamış aşama",
+    alike: (count) => `${format(count)} grup veya aşamada aynı tutarlar`,
+    byPosition: "Sezon sonu sıralamasına göre",
+    place: (place) => `${format(place)}.`,
+    perMatch: "Maç başına",
+    win: "Galibiyet başına",
+    draw: "Beraberlik başına",
+    loss: "Mağlubiyet başına",
+    noList: "Sıralamaya göre ödeme yok.",
+    noPerMatch: "Maç başına ödeme yok.",
+    note: "Eleme turlarının ödülleri (örneğin finalin kazananına ve kaybedenine ödenenler) ve katılım ücreti henüz okunmuyor.",
+    unavailableBuild: "Oyunun bu sürümünün para ödüllerini nerede tuttuğunu henüz kimse kontrol etmedi; bu yüzden editör yanlış belleği okumak yerine hiçbirini göstermiyor.",
+    unavailableUnreadable: "Editör para ödüllerini oyunun bu sürümünde beklediği yerde aradı, ama bulduğu veri oyunun verisine benzemiyor; bu yüzden hiçbirini göstermiyor.",
+    edit: "Tutarları değiştir",
+    editTitle: "Ligin bu aşamasında ödenen tutarları ligdeki her kulüp için değiştir",
+    save: "Tutarları kaydet",
+    saving: "Kaydediliyor…",
+    cancel: "Vazgeç",
+    everyClub: (league) =>
+      `Bu değişiklik yalnızca bu kulübü değil, ${league} içindeki her kulübü etkiler. Oyun bunu kayıtta tutar, ama yalnızca bu sezon için: sonraki sezonu yine kendi tutarlarıyla kurar. Değişiklikler sekmesindeki Geri al eski tutarları geri getirir.`,
+    infoLabel: "Para ödülündeki bir değişiklik ne kadar sürer",
+    invalid: (most) => `0 ile ${most} arasında tam bir tutar girin.`,
+    allNothing: "Hiçbir şey ödemeyen bir aşama artık listelenmez: en az bir tutarı sıfırın üzerinde bırakın.",
+    placeField: (place) => `${format(place)}. sıra için lig para ödülü`,
+    changedIn: (league, groups) =>
+      groups > 1 ? `${league} içindeki her kulüp için, ${format(groups)} grupta` : `${league} içindeki her kulüp için`,
+  },
+
+  sponsorships: {
+    title: "Sponsorluk anlaşmaları",
+    reading: "Kulübün sponsorluk anlaşmaları okunuyor…",
+    none: "Kulübün sponsorluk anlaşması yok.",
+    perSeason: "Sezon başına",
+    total: "Toplam değer",
+    term: "Süre",
+    years: (count) => `${format(count)} yıl`,
+    unnamed: (kind) => `Tür ${format(kind)}`,
+    unnamedTitle: "Bu anlaşma türü henüz oyunun ekranındaki bir adla eşleştirilmedi ve ekran onu göstermiyor olabilir.",
+    ended: "Bitti",
+    endedTitle: "Anlaşma oyundaki tarihten önce bitti. Oyunun Sponsorluk ekranı artık onu göstermiyor.",
+    falls: (percent) => `Küme düşerse %${format(percent)} azalır`,
+    rises: (percent) => `En üst lige çıkılırsa %${format(percent)} artar`,
+    note: "Yalnızca okunur. Bunlar oyunun her anlaşma için tuttuğu tutarlardır. Oyunun Sponsorluk ekranı bitmemiş anlaşmaları listeler.",
+    unavailableBuild: "Oyunun bu sürümünün sponsorluk anlaşmalarını nerede tuttuğunu henüz kimse denetlemedi; bu yüzden editör yanlış belleği okumak yerine hiçbirini göstermiyor.",
+    unavailableUnreadable: "Editör sponsorluk anlaşmalarını oyunun bu sürümünde beklediği yerde aradı, ancak bulduğu şey oyunun verisi gibi okunmuyor; bu yüzden hiçbirini göstermiyor.",
+  },
+
+  competitions: {
+    nav: "Organizasyonlar",
+    search: "Organizasyonları ad, ülke ya da UID ile ara",
+    summary: (total, shown) =>
+      total > shown ? `${format(total)} organizasyondan ${format(shown)} tanesi` : `${format(total)} organizasyon`,
+    empty: (query, filtered) => {
+      if (query === "") {
+        return filtered ? "Bu ülkede kadro kuralı olan organizasyon yok." : "Kadro kuralı olan organizasyon bulunamadı.";
+      }
+      return filtered ? `Bu ülkede “${query}” ile eşleşen organizasyon yok.` : `“${query}” ile eşleşen organizasyon yok.`;
+    },
+    reading: "Organizasyonların kadro kuralları oyundan okunuyor… Bu birkaç saniye sürer.",
+    readAgain: "Yeniden oku",
+    readAgainTitle: "Kuralları oyundan yeniden oku",
+    listNote: "Kadro kuralı olmayan organizasyonlar listelenmez.",
+    unavailableTitle: "Gösterilecek kadro kuralı yok",
+    unavailableBuild: "Oyunun bu sürümünün organizasyonların kadro kurallarını nerede tuttuğunu henüz kimse denetlemedi; bu yüzden editör yanlış belleği okumak yerine hiçbirini göstermiyor.",
+    unavailableUnreadable: "Editör kadro kurallarını oyunun bu sürümünde beklediği yerde aradı, ama bulduğu veri oyunun verisine benzemiyor; bu yüzden hiçbirini göstermiyor.",
+    columns: {
+      name: "Organizasyon",
+      nation: "Ülke",
+      level: "Kademe",
+      rules: "Kural",
+      uid: "UID",
+    },
+    level: (level) => format(level),
+    rulesCount: (current, next) =>
+      next === null || next === current ? format(current) : `${format(current)} · ${format(next)}`,
+    rulesCountTitle: "Bu sezonki kadro kuralı sayısı; gelecek sezon farklıysa o da",
+    international: "Uluslararası",
+    filters: {
+      nation: "Ülke",
+      allNations: "Tüm ülkeler",
+    },
+    title: "Kadro kuralları",
+    intro: "Bu organizasyonda bir kadroya belli türden kaç oyuncu kaydedilebileceği ya da bir maç için kaç oyuncu seçilebileceği. Kimin yabancı ya da altyapıdan yetişmiş sayılacağına oyun kendisi karar verir.",
+    seasons: { current: "Bu sezon", next: "Gelecek sezon" },
+    began: (year) => `${year} yılında başladı`,
+    begins: (year) => `${year} yılında başlıyor`,
+    noRules: "Kadro kuralı yok.",
+    noNext: "Oyun gelecek sezon için kural tutmuyor.",
+    ruleColumns: {
+      rule: "Kural",
+      where: "Sayıldığı yer",
+      limit: "Sınır",
+      value: "Oyuncu",
+    },
+    atMost: "En fazla",
+    atLeast: "En az",
+    scopes: {
+      squad: "Kadro",
+      matchSquad: "Maç kadrosu",
+      eleven: "On bir",
+      startingEleven: "İlk 11",
+      bench: "Yedek kulübesi",
+    },
+    who: {
+      squadSize: "Kadrodaki oyuncular",
+      foreign: "Yabancı oyuncular",
+      foreignExceptAsian: "Yabancı oyuncular (Asyalılar hariç)",
+      foreignGoalkeepers: "Yabancı kaleciler",
+      nonEu: "AB dışı oyuncular",
+      domestic: "Yerli oyuncular",
+      domesticGoalkeepers: "Yerli kaleciler",
+      goalkeepers: "Kaleciler",
+      outfield: "Saha oyuncuları",
+      nonHomegrown: "Altyapıdan yetişmemiş oyuncular",
+      youthContract: "Altyapı sözleşmeli oyuncular",
+      fullTime: "Tam zamanlı sözleşmeli oyuncular",
+      amateur: "Amatör oyuncular",
+      youthOrAmateur: "Altyapı ya da amatör oyuncular",
+      trialists: "Deneme oyuncuları",
+      loans: "Kiralık oyuncular",
+      internationals: "Uluslararası oyuncular",
+      otherTeam: "Başka bir takıma kayıtlı oyuncular",
+      firstTeam: "A takıma kayıtlı oyuncular",
+      over: (age) => `${format(age)} yaş üstü oyuncular`,
+      under: (age) => `${format(age)} yaş altı oyuncular`,
+      domesticUnder: (age) => `${format(age)} yaş altı yerli oyuncular`,
+      foreignOver: (age) => `${format(age)} yaş üstü yabancı oyuncular`,
+      goalkeepersOver: (age) => `${format(age)} yaş üstü kaleciler`,
+      outfieldOver: (age) => `${format(age)} yaş üstü saha oyuncuları`,
+      homegrown: (from, fromAge, toAge) => {
+        const ages = `${format(fromAge)}–${format(toAge)} yaş arasında`;
+        if (from === "club") {
+          return `Kulüpte yetişen oyuncular (${ages})`;
+        }
+        return from === "nation" ? `Ülkede yetişen oyuncular (${ages})` : `Kulüpte ya da ülkede yetişen oyuncular (${ages})`;
+      },
+      homegrownUnder: (age, fromAge, toAge) =>
+        `Ülkede yetişen ${format(age)} yaş altı oyuncular (${format(fromAge)}–${format(toAge)} yaş arasında)`,
+    },
+    unnamedKind: (kind) => `${format(kind)} türündeki kural`,
+    gameKey: (key) => `Oyunun bu kurala verdiği ad: ${key}`,
+    teamsFrom: (competition) => `${competition} takımları`,
+    teamsFromUnknown: "Başka bir ligin takımları",
+    condition: (code) => `Koşullu (${code})`,
+    conditionTitle: "Oyun bu kuralı kendi belirlediği bir koşulla uygular; editör bu koşulu henüz açıklamıyor.",
+    years: (from, to) => {
+      if (from !== null && to !== null) {
+        return from === to ? `${from}` : `${from}–${to}`;
+      }
+      return from !== null ? `${from} ve sonrası` : `${to} yılına kadar`;
+    },
+    yearsTitle: "Ülkenin kurallarının bu kuralı verdiği sezonlar, sezonun başladığı yıla göre",
+    leftAlone: "Dokunulmuyor",
+    notSavedTitle: "Ülkenin kayıtta tutulan kurallarında böyle bir kural yok; bu yüzden değişiklik kayıt yüklenince kaybolurdu. Editör bu kurala dokunmuyor.",
+    notACountTitle: "Bu bir oyuncu sayısı değil, bir para tutarı: editör buna dokunmuyor.",
+    noneChangeable: "Bu kurallar şimdilik hiçbir tarihte değiştirilemiyor: editör bir kuralı yalnızca kayıtta tutulan kurallarda da bulduğunda değiştirir (böylece değişiklik kayıt yüklendiğinde yerinde kalır) ve bu organizasyonun kurallarını orada bulamadı. Şimdilik kadın ligleri, MLS ve birkaç kupa bu durumda.",
+    unsavedNote: "Oyun bu organizasyonun kurallarını hiçbir kayıtta tutmaz: her kayıt yüklemesinde ve her yeni sezonda kendisi yeniden kurar. Bu yüzden editör buradaki değişikliği tutar: çalışan oyuna yazar, bu kariyer için hatırlar ve oyuna her bağlandığında ya da verileri yeniden okuduğunda yeniden yazar. Bir kayıt yükledikten sonra değişikliğin geri gelmesi için editörü bir kez bağlayın (ya da Verileri yeniden oku'ya basın). Değişiklikler sekmesindeki Geri al tutmayı bırakır.",
+    heldTag: "Tutuluyor",
+    heldTitle: (original) => `Editör bu sayıyı tutuyor ve oyunu her okuduğunda yeniden yazıyor. Oyunun kendi değeri ${format(original)}.`,
+    savedDiffers: (value) => `Kayıttaki kurallarda ${format(value)}`,
+    savedDiffersTitle: "Oyun listeye göre oynar ve listeyi, kaydı yüklerken kayıttaki kurallardan kurar. Burada kaydedilen bir değişiklik ikisini de ayarlar.",
+    edit: "Kuralları değiştir",
+    editTitle: "Bu organizasyonun kadro kurallarındaki sayıları değiştir",
+    save: "Kuralları kaydet",
+    saving: "Kaydediliyor…",
+    cancel: "Vazgeç",
+    invalid: (most) => `0 ile ${format(most)} arasında bir tam sayı girin.`,
+    shared: (names) => `Bu kurallar şunların da kurallarıdır: ${names}. Yapılan değişiklik onlar için de geçerli olur.`,
+    currentNote: (turn) =>
+      `Buradaki değişiklik bu sezonun sonuna kadar geçerlidir${turn === null ? "" : `; sezon ${turn} günü döner`}. Oyun kadroları değişikliğe göre hemen sayar; oyunun kendi ekranları değişikliği bir gün geçince gösterir.`,
+    nextNote: (turn) =>
+      `Buradaki değişiklik sezon döndüğünde${turn === null ? "" : ` (${turn})`} bu sezonun kuralı olur ve oyunun sonraki bir sezon için kendi kuralı yoksa sonraki sezonlarda da kalır. Oyunun Gelecek Sezon sayfası değişikliği hemen gösterir.`,
+    lasts: "Değişiklik hem oyunun kullandığı listeye hem de ülkenin kayıtta tutulan kurallarına yazılır; böylece kayıt yüklendiğinde yine yerindedir. Bu sezonun kuralındaki değişiklik sezon dönünce biter: yerini gelecek sezonun kuralları alır. Değişiklikler sekmesindeki Geri al eski sayıyı geri getirir.",
+    infoLabel: "Kadro kuralındaki bir değişiklik ne kadar sürer",
+    ruleField: (season, rule) => `Kadro kuralı, ${season.toLocaleLowerCase("tr")}: ${rule}`,
+    alsoFor: (count) => `Aynı kurallarla oynanan ${format(count)} organizasyon için de geçerli`,
   },
 
   app: {
@@ -1368,6 +1654,13 @@ export const tr: Strings = {
     failed: "Güncellemeler denetlenemedi.",
   },
 
+  star: {
+    title: "FMLibreEditor'ı beğendiniz mi?",
+    text: "GitHub'da bir yıldız, daha çok oyuncuya ulaşmasına ve daha hızlı gelişmesine yardımcı olur.",
+    star: "GitHub'da yıldız ver",
+    dismiss: "Kapat",
+  },
+
   edit: {
     unknownNation: "Bilinmeyen ülke",
     unknownCity: "Bilinmeyen şehir",
@@ -1440,6 +1733,7 @@ export const tr: Strings = {
     swappedWith: (name) => `Takas: ${name}`,
     released: (name) => `${name} serbest bırakıldı`,
     fee: (amount) => `Bedel ${amount}`,
+    arranged: (date) => `Oyun transferi ${date} tarihinde yapar`,
     optionRemoved: (amount) => `Satın alma opsiyonu (${amount}) kaldırıldı`,
     healed: (count) => `${format(count)} sakatlık iyileştirildi`,
     lifted: (count) => `${format(count)} ceza kaldırıldı`,
@@ -1458,7 +1752,13 @@ export const tr: Strings = {
       change: "Değişiklik",
       status: "Durum",
     },
-    kinds: { player: "Oyuncu", staff: "Personel", club: "Kulüp" } satisfies Record<Entity, string>,
+    kinds: {
+      player: "Oyuncu",
+      staff: "Personel",
+      club: "Kulüp",
+      nationalTeam: "Milli takım",
+      competition: "Organizasyon",
+    } satisfies Record<EditEntity, string>,
     stored: (change) => `saklanan ${change}`,
     undone: (time) => `Geri alındı: ${time}`,
     undo: "Geri al",
@@ -1734,9 +2034,31 @@ export const tr: Strings = {
     to: "Yeni kulüp",
 
     // The switch at the top of the dialog
-    modeLabel: "Transfer veya takas",
-    modeMove: "Kulübe transfer et",
+    modeLabel: "Transfer, şimdi taşı veya takas",
+    modeMove: "Şimdi taşı",
     modeSwap: "Oyuncuyla takas et",
+    modeArrange: "Transfer",
+    arrangeNote:
+      "Transferi oyun, kendi transferleri gibi oyundaki ertesi gün yapar: oyuncunun geçmişinde bu sezonki maçları " +
+      "eski kulübünde kalır, yeni kulübü bonservis bedeliyle görünür ve bedeli oyun öder.",
+    moveNote:
+      "Düzenleyici oyuncuyu hemen taşır. Oyun bunu geçmişine transfer olarak yazmaz: bu sezon, maçlarıyla birlikte " +
+      "yeni kulübün altında ve bedelsiz görünür.",
+    arrangeUnavailable:
+      "Düzenleyici, oyunun bu sürümünde ya da bu sistemde oyunun yapacağı bir transfer ayarlayamıyor: Şimdi taşı, " +
+      "oyuncuyu hemen taşır.",
+    arrangeChecking: "Transfer kontrol ediliyor… İlk seferde oyunun transferlerini bulmak birkaç saniye sürer.",
+    movesOn: (date) => `Oyun transferi ${date} tarihinde yapar`,
+    arrangeFee: (amount) => `Bonservis bedeli ${amount}, o gün oyun tarafından ödenir`,
+    arrangeContract: (wage, expires) => `Sözleşme: haftalık ${wage}, ${expires} tarihine kadar`,
+    arrangeDoes: [
+      "Şimdi anlaşılır: oyun transferi, oyunda ertesi güne geçilince yapar",
+      "Oyuncunun geçmişinde bu sezonki maçları eski kulübünde kalır, yeni kulübü bonservis bedeliyle görünür",
+      "Bedeli oyun o gün öder, kendi transferlerinde olduğu gibi",
+      "O günden itibaren yeni kulüple sözleşme; maaş ve sözleşme bitişi, yeni değer girilmedikçe aynı kalır",
+      "Değişiklikler'de listelenir; o güne kadar tek bir geri alma transferi iptal eder",
+    ],
+    arrangeButton: "Transferi ayarla",
 
     // Choosing the club
     searchLabel: "Transfer edileceği kulübü ara",
@@ -1891,6 +2213,8 @@ export const tr: Strings = {
 
     // The foot
     hint: "Siz transfer etmeden oyunda hiçbir şey değişmez.",
+    arrangeHint: "Siz Transferi ayarla'ya basmadan oyunda hiçbir şey değişmez.",
+    moveNowHint: "Siz Şimdi taşı'ya basmadan oyunda hiçbir şey değişmez.",
     move: "Transfer et",
     moving: "Transfer ediliyor…",
     cancel: "İptal",
@@ -2081,6 +2405,23 @@ export const tr: Strings = {
     cancel: "İptal",
   },
 
+  batchTraits: {
+    title: "Takım özellikleri",
+    addMode: "+ Kadroya ekle",
+    removeMode: "- Kadrodan kaldır",
+    addHint: "Seçilen özellikleri bu takımda henüz sahip olmayan oyunculara ekler. Mevcut özellikler korunur.",
+    removeHint: "Seçilen özellikleri bu takımda sahip olan oyunculardan kaldırır. Diğer özelliklere dokunulmaz.",
+    noneSelected: "Bu modda özellik seçilmedi",
+    selectedCount: (count: number) => `${format(count)} özellik seçildi`,
+    deselectAll: "Seçimi temizle",
+    oppositeModeNote: "Diğer modda seçildi",
+    applyNote: (players: number) => `${format(players)} oyuncuya uygulanacak · 1 tıkla geri alınabilir`,
+    emptySquad: (players: number) => `${format(players)} oyunculu kadro`,
+    cancel: "İptal",
+    apply: "Uygula",
+    applying: "Uygulanıyor…",
+  },
+
   squad: {
     // The switch between the club's teams
     teamsLabel: "Takım",
@@ -2125,9 +2466,46 @@ export const tr: Strings = {
       `${format(count)} oyuncu antrenman yapmıyor (örneğin sakat olduğu için): antrenman geçmişi olduğu gibi kalıyor`,
     refreshAll: "Hepsini dinlendir",
     refreshAllTitle: "Bu takımdaki her oyuncunun enerjisini ve maç kondisyonunu %100'e ayarla, onları tamamen dinlendir (yorgunluk -500)",
+    batchTraits: "Kadro özellikleri",
+    batchTraitsTitle: "Bu takımdaki oyuncular için tercih edilen hareketleri ekle veya kaldır",
     maxAll: "Özellikleri tamamla",
     maxAllTitle:
       "Bu takımdaki her oyuncunun bütün özelliklerini en iyiye çıkar: 20; sakatlık eğilimi ve sertlik için 1",
+    atItsBest: "Takımı en iyi hâline getir",
+    atItsBestTitle:
+      "Tek tıklamayla şunları yapar: “Hepsini iyileştir”, “Hepsine moral ver”, “Hepsini dinlendir”, “Uyumu tamamla” " +
+      "ve “Taktiği tamamla”. Tek bir “Geri al” hepsini geri alır. Özellikler ve cezalar olduğu gibi kalır. " +
+      "Yapılamayan bir adım, örneğin kimse sakat değilken “Hepsini iyileştir”, atlanır ve sonuçta belirtilir. " +
+      "Antrenman eskidikçe, yaklaşık altı hafta sonra taktiğin alanları yeniden düşer; başka bir taktik için yeniden " +
+      "basmak gerekir. Oyun değişiklikleri bir kez ilerleyince gösterir: oyunda Devam'a basın",
+    atItsBestSkipped: (step, reason) => `“${step}” atlandı: ${reason}`,
+    destroy: "Takımı en kötü hâline getir",
+    destroyTitle:
+      "Bu takımdaki her oyuncuyu en kötü hâline getir: moral ve mutluluk, enerji, maç kondisyonu ve yorgunluk, " +
+      "kulüple uyum ve takımın taktiğini sen seçiyorsan taktik bilgisi. Hiçbir değer olduğundan iyi yapılmaz; " +
+      "özellikler, sakatlıklar ve cezalar olduğu gibi kalır. Önce sorar; tek bir “Geri al” hepsini geri alır",
+    destroySteps: {
+      demoralize: "Moral ve mutluluk",
+      exhaust: "Enerji ve maç kondisyonu",
+      minCohesion: "Uyum",
+      minTactics: "Taktik",
+    },
+    moreActions: "Diğer işlemler",
+    moreActionsTitle: "Takımın tamamına yönelik işlemler, tek tek",
+    destroyDialog: {
+      title: "Takım en kötü hâline getirilsin mi?",
+      doesHeading: "Listedeki her oyuncu için, kiralık gönderilenler de dahil",
+      does: [
+        "Moral en düşük değer olan 1'e; mutluluk ve forma süresi mutluluğu -100'e",
+        "Enerji %0'a, maç kondisyonu %35'e, yorgunluk 1000'e",
+        "Kulüple uyum 1'e (uyumu olanlarda)",
+        "Taktik bilgisi en düşüğe (takımın taktiğini sen seçiyorsan)",
+      ],
+      keeps: "Hiçbir değer olduğundan iyi yapılmaz. Özellikler, sakatlıklar ve cezalar olduğu gibi kalır.",
+      ownClub: "Bu, kendi kulübünün takımı.",
+      hint: "Oyun ilerlemeden önce tek bir “Geri al” hepsini geri alır.",
+      cancel: "İptal",
+    },
     hint:
       "İşlemler listedeki her oyuncuyu kapsar, kiralık gönderilenler de dahil. " +
       "Geri alma işlemi Değişiklikler bölümünde de yapılabilir.",
@@ -2860,6 +3238,31 @@ export const tr: Strings = {
     },
   },
 
+  /** A player's development: the Development tab of his profile, the note under his abilities, the squad's arrows (see en.ts). */
+  progress: {
+    tabsLabel: "Oyuncu profilinin bölümleri",
+    tabs: { overview: "Profil", progress: "Gelişim" },
+    lockedWhileEdited: "Bu sekmeyi açmak için düzenlemeyi bitirin",
+    openTab: "Gelişim sekmesini aç",
+    loading: "Kayıtlar okunuyor…",
+    failed: (reason: string) => `Kayıtlar okunamadı: ${reason}`,
+    since: (date: string) => `${date} tarihinden beri`,
+    change: (from: string, to: string, date: string) => `${date} tarihinden beri ${from} → ${to}`,
+    rangeLabel: "Dönem",
+    ranges: { quarter: "3 ay", year: "1 yıl", all: "Tümü" },
+    recorded: (count: number, first: string) => `Kayıt: ${count} · ilk kayıt ${first}`,
+    abilityTitle: "Yetenek",
+    valueTitle: "Değer",
+    attributesTitle: "Değişen özellikler",
+    noAttributeChanges: (date: string) => `${date} tarihinden beri hiçbir özellik değişmedi.`,
+    emptyTitle: "Henüz karşılaştırılacak kayıt yok",
+    emptyText:
+      "Uygulama, oyun verilerini her okuduğunda, oyun zamanıyla yaklaşık haftada bir, bütün oyuncuların yeteneklerini, değerini ve özelliklerini not eder. Oyunda ilerleyip verileri yeniden okuyun; bu oyuncunun gelişimi burada görünür.",
+    offTitle: "Bu kariyer için gelişim kaydı tutulmuyor",
+    offText:
+      "Uygulama gelişim kaydını, sizin yönettiğiniz bir menajerin bulunduğu kariyerlerde ve verileri denetimlerinden geçen oyun sürümlerinde tutar.",
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "Ara",
@@ -3103,6 +3506,54 @@ export const tr: Strings = {
     link: "Yenilikler",
     command: "Bu sürümdeki yenilikler",
     versions: {
+      "0.5.4": [
+        {
+          title: "Transferler oyuncunun geçmişinde.",
+          text: "Bir oyuncuyu taşırken artık ilk seçenek olan Transfer, transferi oyunun ertesi gününe ayarlıyor. Oyun onu kendi transferlerinden biri gibi yapıyor: bonservis bedelini ödüyor ve transferi oyuncunun kariyer geçmişine işliyor; bu sezon eski kulübünde oynadığı maçlar ayrı bir satırda kalıyor. Şimdi taşı ise oyuncuyu eskisi gibi anında taşıyor.",
+        },
+        {
+          title: "Takımı en iyi ve en kötü hâline getir.",
+          text: "Bir kulübün Kadro sekmesinde tek tuş bütün takımı iyileştiriyor, moralini yükseltiyor, dinlendiriyor, uyumunu ve taktiğini en üste çıkarıyor; Takımı en kötü hâline getir ise bir soru sorduktan sonra tersini yapıyor. İkisini de tek bir Geri al geri alıyor; tek tek işlemler Diğer işlemler menüsünde.",
+        },
+        {
+          title: "Kadro özellikleri.",
+          text: "Bir kulübün Kadro sekmesinde, Diğer işlemler menüsündeki Kadro özellikleri, seçtiğin özellikleri takımdaki her oyuncuya ekliyor ya da onlardan kaldırıyor; oyuncuların diğer özelliklerine dokunmuyor. Tek bir Geri al hepsini geri alıyor.",
+        },
+        {
+          title: "Tüm personeli taşı.",
+          text: "Bir kulübün Personel sekmesi bütün personeli tek seferde başka bir kulübe, herkesi aynı görevinde taşıyor; tek bir Geri al hepsini geri getiriyor.",
+        },
+        {
+          title: "Milli takımlar.",
+          text: "Milli takımın A kadrosuna Hepsini iyileştir, Hepsine moral ver ve Hepsini dinlendir geldi; kadro tablosu enerjiyi, maç kondisyonunu ve morali gösteriyor.",
+        },
+        {
+          title: "Sponsorluk anlaşmaları.",
+          text: "Bir kulübün finansları sponsorluk anlaşmalarını salt okunur olarak listeliyor: her birinin sezon başına ve toplamda ne ödediği, süresi ve küme düşmede neyin değiştiği. Şimdilik Game Pass 0.9.2524.0'da.",
+        },
+        {
+          title: "Düzeltme.",
+          text: "Bazı kariyerlerde personel doğru okunduğu hâlde personel denetimi başarısız oluyor; personel salt okunur kalıyor, iyileştirme, Uyumu tamamla ve Taktiği tamamla reddediliyordu. Artık geçiyor.",
+        },
+      ],
+      "0.5.3": [
+        {
+          title: "FM27'nin 17 Kasım güncellemesi.",
+          text: "Windows'ta ve macOS'ta Game Pass 0.9.2524.0 ve Steam 26620374 sürümleri tanınıyor; güncellemenin yerini değiştirdiği kulüp finansları ve takımınızın oynadığı taktik yeniden okunuyor.",
+        },
+        {
+          title: "Milli takımlar.",
+          text: "Kulüp listesinin üstündeki seçici her ülkenin erkek ve kadın milli takımlarını gösteriyor: takımın kadrosu, genç takımları (U21, U20 ve diğerleri) ve onların kadroları, her birinin düzenleyebileceğiniz itibarıyla.",
+        },
+        {
+          title: "Lig para ödülü.",
+          text: "Bir kulübün genel bakışı, liginin bu sezon sezon sonu sıralamasına göre ve maç başına ne ödediğini gösteriyor; tutarlar sezon bitene kadar ligdeki her kulüp için değiştirilebiliyor.",
+        },
+        {
+          title: "Düzeltme.",
+          text: "Altyapı oyuncuları 2020'den sonra doğmuş bir kayıt, editörün yazmadan önceki denetimine artık takılmıyor.",
+        },
+      ],
       "0.5.2": [
         {
           title: "Kulübüm.",

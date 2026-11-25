@@ -78,7 +78,7 @@ pub fn vtables(process: &Process, plugin: &Module, class: &str) -> Vec<u64> {
     // puts some names right after other bytes, with no NUL between (`game_plugin::GAME_UI` follows random-looking
     // text on Steam build 26385295), and a name can end a longer one ("P15X" is a pointer's). The type info that
     // points at it tells: a longer name's points at where that one starts.
-    let names: Vec<u64> = each_chunk(process, plugin.base, plugin.end(), needle.len(), |base, bytes, limit| {
+    let names: Vec<u64> = each_chunk_vec(process, plugin.base, plugin.end(), needle.len(), |base, bytes, limit| {
         let finder = memmem::Finder::new(&needle);
         finder.find_iter(bytes).filter(|&at| at < limit).map(|at| base + at as u64).collect::<Vec<u64>>()
     })
@@ -108,7 +108,7 @@ pub fn vtables(process: &Process, plugin: &Module, class: &str) -> Vec<u64> {
     let needles: Vec<Vec<u8>> =
         [name.clone(), name.replacen(".?AV", ".?AU", 1)].iter().map(|name| name.bytes().chain([0]).collect()).collect();
     let descriptors: Vec<u64> =
-        each_chunk(process, plugin.base, plugin.end(), needles[0].len(), |base, bytes, limit| {
+        each_chunk_vec(process, plugin.base, plugin.end(), needles[0].len(), |base, bytes, limit| {
             let mut found = Vec::new();
             for needle in &needles {
                 for at in memmem::find_iter(bytes, needle).filter(|&at| at < limit) {
@@ -126,7 +126,7 @@ pub fn vtables(process: &Process, plugin: &Module, class: &str) -> Vec<u64> {
         return Vec::new();
     }
     // The locators of the class's whole objects: the vtable at offset 0 in the object.
-    let locators: Vec<u64> = each_chunk(process, plugin.base, plugin.end(), LOCATOR, |base, bytes, limit| {
+    let locators: Vec<u64> = each_chunk_vec(process, plugin.base, plugin.end(), LOCATOR, |base, bytes, limit| {
         let mut found = Vec::new();
         let words: Vec<u32> = bytes.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
         for start in 0..words.len().saturating_sub(LOCATOR / 4 - 1) {
@@ -265,9 +265,34 @@ impl Stacks {
 }
 
 /// Calls `visit` with each readable stretch of `[start, end)`, `overlap` bytes longer than the part it should look at
+/// (`limit`), so that a pattern across two stretches is seen once. The stretches are read one at a time, for a caller
+/// that keeps what `visit` makes of each as it goes; see [`each_chunk_vec`] for the pass that reads them on a few
+/// threads and hands back what `visit` made of them.
+pub(crate) fn each_chunk(
+    process: &Process,
+    start: u64,
+    end: u64,
+    overlap: usize,
+    mut visit: impl FnMut(u64, &[u8], usize),
+) {
+    for region in regions(process, start, end).into_iter().filter(|r| r.is_readable()) {
+        let mut offset = 0;
+        while offset < region.size {
+            let base = region.base + offset;
+            let limit = (region.size - offset).min(CHUNK);
+            let len = (region.size - offset).min(CHUNK + overlap as u64);
+            if let Ok(bytes) = process.read_bytes(base, len as usize) {
+                visit(base, &bytes, limit as usize);
+            }
+            offset += CHUNK;
+        }
+    }
+}
+
+/// Calls `visit` with each readable stretch of `[start, end)`, `overlap` bytes longer than the part it should look at
 /// (`limit`), so that a pattern across two stretches is seen once. The stretches are read by a few threads at once, and
 /// what `visit` makes of each is collected, in no particular order.
-fn each_chunk<T: Send>(
+fn each_chunk_vec<T: Send>(
     process: &Process,
     start: u64,
     end: u64,
@@ -332,8 +357,8 @@ fn readers() -> usize {
 }
 
 /// The addresses of the 8-byte aligned words in `[start, end)` that hold one of `values`.
-fn words_equal_to(process: &Process, start: u64, end: u64, values: &[u64]) -> Vec<u64> {
-    each_chunk(process, start, end, 0, |base, bytes, _| {
+pub(crate) fn words_equal_to(process: &Process, start: u64, end: u64, values: &[u64]) -> Vec<u64> {
+    each_chunk_vec(process, start, end, 0, |base, bytes, _| {
         let mut found = Vec::new();
         for (i, word) in bytes.as_chunks::<8>().0.iter().enumerate() {
             if values.contains(&u64::from_le_bytes(*word)) {

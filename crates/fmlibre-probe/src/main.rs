@@ -4,7 +4,7 @@
 //! Pass) and to map where the game keeps its data. Only `set` writes to the game, one
 //! field at a time, through the same checks as the app.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
@@ -16,9 +16,10 @@ use fmlibre_core::{
     ClubIndex, Entity, ExportFormat, ExportHeader, Exported, Field, FmDate, Found, GAME_EXE, GAME_PLUGIN, GameInfo,
     GraphicsIndex, Kind, Loan, MANAGER, MoveTerms, NameKind, PERSONALITY, POSITIONS, PersonNames, Picture,
     PlayerFilter, PlayerIndex, PlayerOrder, PlayerSort, PrizeAmount, PrizeMoney, PrizeStage, ProfileNotes, Purpose,
-    STAFF_ATTRIBUTE_GROUPS, SUPPORTER_MIX, SUPPORTER_TRAITS, Scale, ScanOptions, ScoutOrder, ScoutRequest, Session,
-    SessionError, StaffIndex, Target, Tie, TieTarget, date_line, diagnostics_report, find_game, job_name, nations,
-    profile_text, retirement_line, saves_loaded_line, scan_object_arrays, scan_strided_arrays, sort_players,
+    STAFF_ATTRIBUTE_GROUPS, SUPPORTER_MIX, SUPPORTER_TRAITS, Scale, ScanOptions, ScoutOrder, ScoutRequest, Season,
+    Session, SessionError, SponsorshipReadError, SquadRule, StaffIndex, Target, Tie, TieTarget, date_line,
+    diagnostics_report, find_game, job_name, nations, profile_text, retirement_line, saves_loaded_line,
+    scan_object_arrays, scan_strided_arrays, sort_players,
 };
 #[cfg(target_os = "macos")]
 use fmlibre_mem::MachImage;
@@ -114,6 +115,28 @@ enum Command {
         /// In the CSV file, semicolons between the values instead of commas, as Excel takes them in many languages.
         #[arg(long, requires = "export")]
         semicolon: bool,
+    },
+    /// List the nations' men's and women's national teams, highest reputation first, optionally only those matching TEXT
+    /// (a name, a code or a UID); with --squad, also the players the game lists for the first one's senior team. Only
+    /// reads memory.
+    NationalTeams {
+        /// Words to look for in the nations' names or codes (accents and case are ignored), or a UID.
+        text: Option<String>,
+        /// How many to print.
+        #[arg(long, default_value_t = 25)]
+        limit: usize,
+        /// Print the squad of the first match: its senior team's, or with --kind that of its team of that kind.
+        #[arg(long)]
+        squad: bool,
+        /// The kind of team --squad prints (0 is the senior team, 10 the under-21s).
+        #[arg(long, default_value_t = 0)]
+        kind: u8,
+        /// Print the teams of each one shown: kind, age limit, reputation and players.
+        #[arg(long)]
+        teams: bool,
+        /// Count the kinds of team of every container, with the age limits they have.
+        #[arg(long)]
+        kinds: bool,
     },
     /// List clubs, highest reputation first, optionally only those matching TEXT.
     Clubs {
@@ -292,6 +315,29 @@ enum Command {
         #[arg(long, default_value_t = 0)]
         hold: u64,
     },
+    /// Arrange a transfer for the next day in the running game, for the game to make on that day as it makes its own:
+    /// an agreed offer with the fee and the contract he is to have, and the move due on that day.
+    Arrange {
+        /// The player's UID.
+        uid: u32,
+        /// The UID of the club he joins.
+        club: u32,
+        /// The fee in pounds.
+        #[arg(long, default_value_t = 0)]
+        fee: i64,
+        /// A new wage in pounds per week; his contract's otherwise.
+        #[arg(long)]
+        wage: Option<i64>,
+        /// A new contract end as YYYY-MM-DD; his contract's otherwise.
+        #[arg(long)]
+        expires: Option<String>,
+        /// Take it back afterwards and check it.
+        #[arg(long)]
+        restore: bool,
+        /// With --restore, how many seconds to wait before taking it back.
+        #[arg(long, default_value_t = 0)]
+        hold: u64,
+    },
     /// Make the loan of a player permanent in the running game: he stays at the club he is on loan to, now under
     /// contract with it, and leaves his own club.
     Permanent {
@@ -309,6 +355,12 @@ enum Command {
         /// With --restore, how many seconds to wait before putting it back, to look at the game meanwhile.
         #[arg(long, default_value_t = 0)]
         hold: u64,
+    },
+    /// Show a club's sponsorship deals as the editor reads them from the game (#114). Only reads, on any build whose
+    /// layout places them.
+    Sponsorships {
+        /// The club's UID.
+        club: u32,
     },
     /// Show the name of the stadium a club plays at and the names it can take in place; with NAME, rename it in the
     /// running game. Without a club, how many stadiums' names the editor can change, by the size of their blocks.
@@ -375,6 +427,42 @@ enum Command {
         #[arg(long, default_value_t = 0)]
         hold: u64,
     },
+    /// Show the rules competitions register their squads under (how many foreign players, goalkeepers, players in
+    /// all), this season's and next season's, optionally only for the competitions matching TEXT. With --current or
+    /// --next, change a rule of the one competition TEXT names in the running game: in the list the game counts squads
+    /// against, and in the nation's rules as a save keeps them.
+    Rules {
+        /// Words to look for in the competitions' names (accents and case are ignored), or a competition's UID.
+        text: Option<String>,
+        /// Change rule RULE of this season's list, as numbered in the listing, to VALUE; may be given more than once.
+        #[arg(long, num_args = 2, value_names = ["RULE", "VALUE"])]
+        current: Option<Vec<i32>>,
+        /// Change rule RULE of next season's list to VALUE; may be given more than once.
+        #[arg(long, num_args = 2, value_names = ["RULE", "VALUE"])]
+        next: Option<Vec<i32>>,
+        /// Also list the competitions with no squad rule at all.
+        #[arg(long)]
+        all: bool,
+        /// Also say where things are in the game's memory: the competition's set of fixture rules, next season's and
+        /// the one that one points at in its turn, each rule's struct and its value in the nation's rules.
+        #[arg(long = "where")]
+        places: bool,
+        /// Also show what each of the nation's records holds for the competition's set of fixture rules: the record
+        /// its files make together and each file's own, with where each value is.
+        #[arg(long)]
+        sources: bool,
+        /// With --current or --next: change the list the game plays by and nothing else, whether or not the nation's
+        /// rules hold the rule. For a competition whose rules the game keeps in no record (UEFA's), to see what the
+        /// game makes of such a change.
+        #[arg(long)]
+        list_only: bool,
+        /// Put the rules back afterwards and check them: tests the change without changing the save.
+        #[arg(long)]
+        restore: bool,
+        /// With --restore, how many seconds to wait before putting them back, to look at the game meanwhile.
+        #[arg(long, default_value_t = 0)]
+        hold: u64,
+    },
     /// Work out a move as the app's transfer dialog does, on the player's contract, and say whether it can be made.
     /// Writes nothing.
     Plan {
@@ -423,6 +511,21 @@ enum Command {
         /// Move him back afterwards and check it: tests a move without changing the save.
         #[arg(long)]
         restore: bool,
+    },
+    /// Move a club's whole staff to another club in the running game, as the app's Move all staff does: the senior
+    /// team's manager first, then the rest, each in his own job and on his contract, worked out from the game as the one
+    /// before left it; one refused stays, and is said.
+    StaffMoveAll {
+        /// The UID of the club whose staff move.
+        club: u32,
+        /// The UID of the club they join.
+        to: u32,
+        /// Move them back afterwards, the last one first, and check it: tests the move without changing the save.
+        #[arg(long)]
+        restore: bool,
+        /// With --restore, how many seconds to wait before moving them back, to look at the game meanwhile.
+        #[arg(long, default_value_t = 0)]
+        hold: u64,
     },
     /// Give a member of staff another job at his club in the running game (a job code, see `staff`).
     StaffJob {
@@ -1183,6 +1286,7 @@ enum EntityArg {
     Player,
     Staff,
     Club,
+    NationalTeam,
 }
 
 impl From<EntityArg> for Entity {
@@ -1191,6 +1295,7 @@ impl From<EntityArg> for Entity {
             EntityArg::Player => Entity::Player,
             EntityArg::Staff => Entity::Staff,
             EntityArg::Club => Entity::Club,
+            EntityArg::NationalTeam => Entity::NationalTeam,
         }
     }
 }
@@ -1266,6 +1371,7 @@ fn run(cli: Cli) -> Result<()> {
         Some(
             Command::Set { .. }
                 | Command::Move { .. }
+                | Command::Arrange { .. }
                 | Command::Permanent { .. }
                 | Command::StadiumName { name: Some(_), .. }
                 | Command::Rename { first: Some(_), .. }
@@ -1276,9 +1382,12 @@ fn run(cli: Cli) -> Result<()> {
                 | Command::Prizes { win: Some(_), .. }
                 | Command::Prizes { draw: Some(_), .. }
                 | Command::Prizes { loss: Some(_), .. }
+                | Command::Rules { current: Some(_), .. }
+                | Command::Rules { next: Some(_), .. }
                 | Command::Release { .. }
                 | Command::StaffRelease { .. }
                 | Command::StaffMove { .. }
+                | Command::StaffMoveAll { .. }
                 | Command::StaffJob { .. }
                 | Command::StaffSign { .. }
                 | Command::Swap { .. }
@@ -1351,6 +1460,15 @@ fn run(cli: Cli) -> Result<()> {
         Command::StaffRefs { ids, back, show } => {
             staff_refs(&connect(process, ArraySource::ProfileFirst)?, &ids, parse_hex(&back)?, show.as_deref())
         }
+        Command::NationalTeams { text, limit, squad, kind, teams, kinds } => {
+            let session = connect(process, ArraySource::ProfileFirst)?;
+            national_teams(
+                &session,
+                text.as_deref(),
+                limit,
+                NationalReport { squad: squad.then_some(kind), teams, kinds },
+            )
+        }
         Command::Clubs { text, limit, export, semicolon } => {
             let session = connect(process, ArraySource::ProfileFirst)?;
             let export = export.as_deref().map(|path| (path, export_format(path, semicolon)));
@@ -1383,6 +1501,11 @@ fn run(cli: Cli) -> Result<()> {
             let session = connect(process, ArraySource::ProfileFirst)?;
             move_player(&session, uid, club, terms, fee, release, restore.then_some(hold))
         }
+        Command::Arrange { uid, club, fee, wage, expires, restore, hold } => {
+            let expires = expires.as_deref().map(parse_iso_date).transpose()?.map(FmDate::to_number);
+            let session = connect(process, ArraySource::ProfileFirst)?;
+            arrange_transfer(&session, uid, club, MoveTerms { wage, expires }, fee, restore.then_some(hold))
+        }
         Command::Permanent { uid, wage, expires, restore, hold } => {
             let expires = expires.as_deref().map(parse_iso_date).transpose()?.map(FmDate::to_number);
             let session = connect(process, ArraySource::ProfileFirst)?;
@@ -1398,6 +1521,7 @@ fn run(cli: Cli) -> Result<()> {
                 names.into_iter().filter_map(|(kind, name)| name.map(|name| (kind, name))).collect();
             rename(&connect(process, ArraySource::ProfileFirst)?, uid, staff, &wanted, restore)
         }
+        Command::Sponsorships { club } => sponsorships(&connect(process, ArraySource::ProfileFirst)?, club),
         Command::Prizes { text, settings, place, win, draw, loss, all, restore, hold } => {
             let mut amounts: Vec<(PrizeAmount, u32)> = place
                 .unwrap_or_default()
@@ -1411,6 +1535,15 @@ fn run(cli: Cli) -> Result<()> {
             let session = connect(process, ArraySource::ProfileFirst)?;
             prizes(&session, text.as_deref(), settings, &amounts, all, restore.then_some(hold))
         }
+        Command::Rules { text, current, next, all, places, sources, list_only, restore, hold } => {
+            let pairs = |season: Season, pairs: Option<Vec<i32>>| -> Vec<(Season, i32, i32)> {
+                pairs.unwrap_or_default().chunks(2).map(|pair| (season, pair[0], pair[1])).collect()
+            };
+            let mut changes = pairs(Season::Current, current);
+            changes.extend(pairs(Season::Next, next));
+            let session = connect(process, ArraySource::ProfileFirst)?;
+            rules(&session, text.as_deref(), &changes, (all, places, sources, list_only), restore.then_some(hold))
+        }
         Command::Plan { uid, club, release } => {
             plan_move(&connect(process, ArraySource::ProfileFirst)?, uid, club, release)
         }
@@ -1422,6 +1555,9 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::StaffMove { id, club, job, restore } => {
             staff_change(&connect(process, ArraySource::ProfileFirst)?, id, StaffAction::Move(club, job), restore)
+        }
+        Command::StaffMoveAll { club, to, restore, hold } => {
+            staff_move_all(&connect(process, ArraySource::ProfileFirst)?, club, to, restore.then_some(hold))
         }
         Command::StaffSign { id, club, job, wage, expires, restore } => {
             let terms = MoveTerms { wage, expires: expires.map(FmDate::to_number) };
@@ -3696,6 +3832,15 @@ fn profile(session: &Session, out: Option<&Path>) -> Result<()> {
 
     println!("Checks with what was found:");
     print_checks(&health);
+    // Not one of the checks: a finance record laid out otherwise leaves only the finances unread, which is easy to miss.
+    match session.finance_class() {
+        Some(_) => println!("Club finances: the class of the full finance record is found."),
+        None => println!(
+            "Club finances: no class of the full finance record is found, so no club's finances are read; where the \
+             game keeps finances for the clubs of the leagues being played, the record has moved (see `fields club \
+             --stats` and DEVELOPING.md)."
+        ),
+    }
 
     let edition = session.layout.edition;
     let game = &session.game;
@@ -3721,6 +3866,14 @@ fn profile(session: &Session, out: Option<&Path>) -> Result<()> {
         // Not looked for: kept from the built-in profile.
         tactics_manager: session.profile.as_ref().and_then(|profile| profile.tactics_manager),
         training_manager: session.profile.as_ref().and_then(|profile| profile.training_manager),
+        // Checked against the game's screens, not looked for: kept from the built-in profile.
+        prize_money: session.profile.as_ref().is_some_and(|profile| profile.prize_money),
+        sponsorships: session.profile.as_ref().is_some_and(|profile| profile.sponsorships),
+        squad_rules: session.profile.as_ref().is_some_and(|profile| profile.squad_rules),
+        national_teams: session.profile.as_ref().and_then(|profile| profile.national_teams),
+        // What the build lays out otherwise (the finances: `fields club --stats` says whether their class is found; a
+        // team's tactics: `training-history` finds the one in use), not looked for: kept from the built-in profile.
+        layout: session.profile.as_ref().map(|profile| profile.layout.clone()).unwrap_or_default(),
     };
 
     let failed = health.failed();
@@ -3760,11 +3913,16 @@ fn profile(session: &Session, out: Option<&Path>) -> Result<()> {
         ];
     }
     if let (Some(place), Some(game)) = (game_ui, &session.layout.game) {
-        let before = players.pair_rva.wrapping_sub(place.rva);
+        // Since the update of 17 November 2026 it sits after the players pair.
+        let from_players = if place.rva <= players.pair_rva {
+            format!("{:#X} before the players pair", players.pair_rva - place.rva)
+        } else {
+            format!("{:#X} after the players pair", place.rva - players.pair_rva)
+        };
         notes.game_ui = vec![
             format!("The static pointer to the game's own object ({}), whose count of saves loaded", game.class),
             format!(
-                "tells a load from a save: {before:#X} before the players pair{}.",
+                "tells a load from a save: {from_players}{}.",
                 session.loads().map_or_else(String::new, |loads| format!("; {loads} loaded when it was found"))
             ),
         ];
@@ -4871,6 +5029,13 @@ fn targets(session: &Session, entity: Entity) -> Result<Vec<(Target, String)>> {
         Entity::Player => session.players()?.into_iter().map(|p| (p.target(), p.name)).collect(),
         Entity::Staff => session.staff()?.into_iter().map(|s| (s.target(), s.name)).collect(),
         Entity::Club => session.clubs()?.into_iter().map(|c| (c.target(), c.name)).collect(),
+        Entity::Competition => bail!("a competition has no fields: `rules` reads its squad rules"),
+        Entity::NationalTeam => session
+            .national_teams()
+            .map_err(|reason| anyhow::anyhow!("no national teams to read on this build ({reason:?})"))?
+            .into_iter()
+            .map(|t| (t.target(), if t.women { format!("{} (women)", t.name) } else { t.name }))
+            .collect(),
     })
 }
 
@@ -5114,6 +5279,51 @@ fn move_player(
         if !paid.is_empty() {
             println!("  fee taken back");
         }
+    }
+    Ok(())
+}
+
+/// Arranges the transfer of the player `uid` to the club `club` for the next day, shows what it wrote, and with
+/// `restore_after` takes it back and checks it.
+fn arrange_transfer(
+    session: &Session,
+    uid: u32,
+    club: u32,
+    terms: MoveTerms,
+    fee: i64,
+    restore_after: Option<u64>,
+) -> Result<()> {
+    let players = PlayerIndex::new(session.players()?);
+    let clubs = ClubIndex::new(session.clubs()?);
+    let player = players.get(uid).with_context(|| format!("no player with UID {uid}"))?;
+    let to = clubs.get(club).with_context(|| format!("no club with UID {club}"))?;
+    let human: Vec<u32> = session.staff()?.iter().filter(|s| s.is_human).filter_map(|s| s.club_uid).collect();
+    let started = std::time::Instant::now();
+    let plan = session.plan_arranged_transfer(player, to, terms, fee, &human)?;
+    let from = clubs.get(plan.from_club).map_or("?", |club| club.name.as_str());
+    println!(
+        "{} (UID {uid}): {from} -> {}, fee £{}, offer {}, moves on {} (planned in {:.1} s)",
+        player.name,
+        to.name,
+        plan.fee,
+        plan.offer_number,
+        plan.move_day.to_number(),
+        started.elapsed().as_secs_f64()
+    );
+    let done = session.apply_arranged_transfer(&plan)?;
+    println!(
+        "  arranged: offer at {:#x}, contract at {:#x}; the game makes the move on {}",
+        done.offer,
+        done.contract,
+        done.move_day.to_number()
+    );
+    if let Some(hold) = restore_after {
+        if hold > 0 {
+            println!("  taking it back in {hold} s");
+            std::thread::sleep(std::time::Duration::from_secs(hold));
+        }
+        session.undo_arranged_transfer(&done)?;
+        println!("  taken back");
     }
     Ok(())
 }
@@ -5471,7 +5681,349 @@ fn print_prize_money(prize: &PrizeMoney, addresses: &[u64]) {
     println!("  per match: win {win}, draw {}, loss {}", pounds(prize.draw), pounds(prize.loss));
 }
 
+/// Lists the squad rules of the competitions matching `text`, this season's and next season's, and makes `changes`
+/// (a season, the rule's number in its list as listed, the new value) in the one competition they name. `all` also
+/// lists the competitions with no rule, `places` where the lists and rules are in the game's memory, `sources` what
+/// each of the nation's records holds for the competition's set; with `list_only` the changes are made in the lists
+/// alone.
+fn rules(
+    session: &Session,
+    text: Option<&str>,
+    changes: &[(Season, i32, i32)],
+    (all, places, sources, list_only): (bool, bool, bool, bool),
+    restore: Option<u64>,
+) -> Result<()> {
+    let started = Instant::now();
+    let found = session.squad_rules()?;
+    let ruled = |rules: &&fmlibre_core::CompetitionRules| {
+        !rules.current.is_empty() || rules.next.as_ref().is_some_and(|next| !next.is_empty())
+    };
+    println!(
+        "{} competitions being played, {} with squad rules; {} kinds of rule named by the game (read in {:.1} s)",
+        found.len(),
+        found.iter().filter(ruled).count(),
+        session.rule_kinds().len(),
+        started.elapsed().as_secs_f64()
+    );
+    if let Some(date) = session.game_date() {
+        println!("In-game date: {:04}-{:02}-{:02}", date.year, date.month, date.day);
+    }
+    let uid = text.and_then(|text| text.trim().parse::<u32>().ok());
+    let words: Vec<String> =
+        text.map(fmlibre_core::fold).unwrap_or_default().split_whitespace().map(str::to_owned).collect();
+    let wanted = |rules: &&fmlibre_core::CompetitionRules| {
+        let competition = &rules.competition;
+        match uid {
+            Some(uid) => competition.uid == uid,
+            None => {
+                let short = competition.short_name.as_deref().unwrap_or_default();
+                let nation = competition.nation.as_deref().unwrap_or_default();
+                let names = fmlibre_core::fold(&format!("{} {short} {nation}", competition.name));
+                words.iter().all(|word| names.contains(word.as_str()))
+            }
+        }
+    };
+    let mut shown: Vec<&fmlibre_core::CompetitionRules> =
+        found.iter().filter(wanted).filter(|rules| all || ruled(rules)).collect();
+    shown.sort_by_cached_key(|rules| {
+        let competition = &rules.competition;
+        (competition.nation.as_deref().map(fmlibre_core::fold), rules.level.unwrap_or(i32::MAX), competition.uid)
+    });
+    let names: HashMap<u32, &str> =
+        found.iter().map(|rules| (rules.competition.uid, rules.competition.name.as_str())).collect();
+    // Without a name to look for, one line each; with one, the rules themselves.
+    for rules in &shown {
+        let competition = &rules.competition;
+        let nation = competition.nation.as_deref().unwrap_or("no nation");
+        let level = rules.level.map_or_else(String::new, |level| format!(" · level {level}"));
+        let next = rules.next.as_ref().map_or_else(|| "none".to_owned(), |next| next.len().to_string());
+        if text.is_none() {
+            println!(
+                "{:>10}  {} · {nation}{level} · rules: {} this season, {next} next",
+                competition.uid,
+                competition.name,
+                rules.current.len()
+            );
+            continue;
+        }
+        println!();
+        let turn = rules
+            .season_turn
+            .map_or_else(String::new, |turn| format!(" · its seasons turn on {:02}-{:02}", turn.month, turn.day));
+        println!(
+            "{} (UID {}) · {nation}{level} · the nation's fixture rules {}{turn}",
+            competition.name, competition.uid, rules.fixture_rules
+        );
+        if !rules.shared_with.is_empty() {
+            let others: Vec<&str> =
+                rules.shared_with.iter().map(|uid| names.get(uid).copied().unwrap_or("another competition")).collect();
+            println!("  Its lists are also those of: {}", others.join("; "));
+        }
+        if rules.unsaved {
+            println!("  No record keeps its rules: the game makes them itself, and a change lasts until it does again");
+        }
+        if let Some(registration) = rules.registration {
+            let most = registration.most.map_or_else(|| "differing numbers of".to_owned(), |most| most.to_string());
+            println!("  Its squads are registered by {} days, at most {most} players by each", registration.days);
+        }
+        if places {
+            // The set of the season after next is the one next season's points at in its turn.
+            let at = rules.places();
+            let after = at.next_set.and_then(|next| {
+                let next_at = session.layout.rules.as_ref()?.fixture_next;
+                session.process.read_u64(next + next_at).ok()
+            });
+            let hex = |at: Option<u64>| at.map_or_else(|| "none".to_owned(), |at| format!("{at:#x}"));
+            println!(
+                "  As it is played at {:#x}, in the database at {:#x}, its rule group at {:#x}",
+                at.competition, at.db, at.group
+            );
+            println!(
+                "  Its fixture rules are at {:#x}, next season's at {}, which point on at {}",
+                at.set,
+                hex(at.next_set),
+                hex(after)
+            );
+        }
+        let year = |ahead: i32| rules.season.map_or_else(String::new, |year| format!(" ({})", year + ahead));
+        println!("  This season{}", year(0));
+        print_squad_rules(&rules.current, &names, places);
+        match &rules.next {
+            Some(next) => {
+                println!("  Next season{}", year(1));
+                print_squad_rules(next, &names, places);
+            }
+            None => println!("  Next season: the game holds no rules for it"),
+        }
+        if sources {
+            print_rule_records(session, competition.uid, rules.fixture_rules)?;
+        }
+    }
+    if shown.is_empty() {
+        let hint = if all { "" } else { " (--all also lists those with no squad rule)" };
+        println!("No competitions match{hint}");
+    }
+    if changes.is_empty() {
+        return Ok(());
+    }
+
+    ensure!(text.is_some(), "name the competition to change, by words of its name or by its UID");
+    let targets: Vec<&fmlibre_core::CompetitionRules> = found.iter().filter(wanted).collect();
+    ensure!(!targets.is_empty(), "no competition matches, so nothing was changed");
+    // Enough of them to pick from: "lig" matches a hundred.
+    const NAMED: usize = 8;
+    let some: Vec<String> = targets
+        .iter()
+        .take(NAMED)
+        .map(|rules| format!("{} (UID {})", rules.competition.name, rules.competition.uid))
+        .collect();
+    let more = match targets.len().saturating_sub(NAMED) {
+        0 => String::new(),
+        more => format!("; and {more} more"),
+    };
+    ensure!(
+        targets.len() == 1,
+        "{} competitions match ({}{more}): name one by its UID",
+        targets.len(),
+        some.join("; ")
+    );
+    let target = targets[0];
+    // Rules are numbered from 1 in the listing.
+    let numbered: Vec<(Season, usize, i32)> = changes
+        .iter()
+        .map(|&(season, rule, value)| {
+            let at = usize::try_from(rule - 1).map_err(|_| anyhow!("rules are numbered from 1, not {rule}"))?;
+            Ok((season, at, value))
+        })
+        .collect::<Result<_>>()?;
+    let plan = match list_only {
+        true => session.plan_list_change(target, &numbered)?,
+        false => session.plan_rule_change(target, &numbered)?,
+    };
+    let done = session.apply_rule_change(&plan)?;
+    println!();
+    let only = if list_only { ", in the list alone" } else { "" };
+    println!("Changed in the running game{only}, {} (UID {}):", target.competition.name, target.competition.uid);
+    let kinds = session.rule_kinds();
+    for edit in &done.edits {
+        let name = kinds.get(&edit.kind).map_or_else(|| format!("kind {}", edit.kind), Clone::clone);
+        let saved = match edit.source_from == edit.from {
+            true => String::new(),
+            false => format!(" (the nation's rules held {})", edit.source_from),
+        };
+        println!("  {}, rule {} ({name}): {} -> {}{saved}", edit.season, edit.rule + 1, edit.from, edit.to);
+    }
+    match restore {
+        Some(hold) => {
+            if hold > 0 {
+                println!("  putting them back in {hold} s");
+                std::thread::sleep(std::time::Duration::from_secs(hold));
+            }
+            session.undo_rule_change(&done)?;
+            println!("Put back, and read back.");
+        }
+        None => {
+            println!("The game's screens show a change of this season's rules once a day has passed.");
+            println!("To put it back:");
+            let args: Vec<String> = done
+                .edits
+                .iter()
+                .map(|edit| {
+                    let season = match edit.season {
+                        Season::Current => "--current",
+                        Season::Next => "--next",
+                    };
+                    format!("{season} {} {}", edit.rule + 1, edit.from)
+                })
+                .collect();
+            let only = if list_only { " --list-only" } else { "" };
+            println!("  fmlibre-probe rules {} {}{only}", target.competition.uid, args.join(" "));
+            if !list_only && done.edits.iter().any(|edit| edit.source_from != edit.from) {
+                println!("  (the nation's rules as a save keeps them then hold the same value as the list)");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What each record of the competition's nation holds for its set of fixture rules, the `set`th: the record the files
+/// make together, then each file's own, with where each value is.
+fn print_rule_records(session: &Session, uid: u32, set: usize) -> Result<()> {
+    let kinds = session.rule_kinds();
+    let found = session.rule_records(uid)?;
+    if found.is_empty() {
+        println!("  The nation's records: none (a competition of no nation)");
+        return Ok(());
+    }
+    println!("  The nation's records, for its fixture rules {set}:");
+    let mut file = 0;
+    for record in &found {
+        let whose = if record.women { " (women's teams)" } else { "" };
+        let what = if record.together {
+            "the files together".to_owned()
+        } else {
+            file += 1;
+            format!("file {file}")
+        };
+        let sets = match record.sets {
+            Some(sets) => format!("{sets} sets of fixture rules"),
+            None => "no fixture rules".to_owned(),
+        };
+        let years = match (record.from_year, record.to_year) {
+            (Some(from), Some(to)) => format!(", for the seasons {from} to {to}"),
+            (Some(from), None) => format!(", for the seasons from {from}"),
+            (None, Some(to)) => format!(", for the seasons to {to}"),
+            (None, None) => String::new(),
+        };
+        let chosen = if record.chosen { "  <- the editor takes next season's rules from this one" } else { "" };
+        println!("    {what}{whose}, at {:#x}: {sets}{years}{chosen}", record.record);
+        for rule in &record.rules {
+            let limit = match rule.compare {
+                Some(-1) => "at most ",
+                Some(1) => "at least",
+                Some(_) => "compare?",
+                None => "no limit",
+            };
+            let name = kinds.get(&rule.kind).cloned().unwrap_or_else(|| format!("kind {}", rule.kind));
+            let value = rule.value.map_or_else(|| "?".to_owned(), |value| value.to_string());
+            let condition = rule.condition.as_ref().map_or_else(String::new, |key| format!("  [{key}]"));
+            let years = match (rule.from_year, rule.to_year) {
+                (Some(from), Some(to)) => format!("  {from} to {to}"),
+                (Some(from), None) => format!("  from {from}"),
+                (None, Some(to)) => format!("  to {to}"),
+                (None, None) => String::new(),
+            };
+            println!("        {limit} {value:>4}  {name}{condition}{years}  · at {:#x}", rule.value_at);
+        }
+    }
+    Ok(())
+}
+
+/// The rules of one season's list, numbered from 1 as `rules --current` and `--next` take them.
+fn print_squad_rules(rules: &[SquadRule], competitions: &HashMap<u32, &str>, places: bool) {
+    if rules.is_empty() {
+        println!("    no squad rules");
+    }
+    for (at, rule) in rules.iter().enumerate() {
+        let limit = match rule.compare {
+            -1 => "at most ",
+            1 => "at least",
+            _ => "compare?",
+        };
+        let name = rule.name.clone().unwrap_or_else(|| format!("kind {}", rule.kind));
+        let condition = match (&rule.condition, rule.condition_competition) {
+            (Some(_), Some(uid)) => match competitions.get(&uid) {
+                Some(name) => format!("  [teams from {name}]"),
+                None => format!("  [teams from the competition {uid}]"),
+            },
+            (Some(key), None) => format!("  [{key}]"),
+            (None, _) => String::new(),
+        };
+        let saved = match rule.source {
+            Some(source) => {
+                let years = match (source.from_year, source.to_year) {
+                    (Some(from), Some(to)) => format!(", {from} to {to}"),
+                    (Some(from), None) => format!(", from {from}"),
+                    (None, Some(to)) => format!(", to {to}"),
+                    (None, None) => String::new(),
+                };
+                match source.value == rule.value {
+                    true => format!("  · saved{years}"),
+                    false => format!("  · saved as {}{years}", source.value),
+                }
+            }
+            None if rule.unsaved => "  · in no record: changed in the list alone".to_owned(),
+            None => "  · not in the nation's rules as such: left alone".to_owned(),
+        };
+        let place = match (places, rule.addresses()) {
+            (false, _) => String::new(),
+            (true, (rule, Some(value))) => format!("  · at {rule:#x}, its value in the rules at {value:#x}"),
+            (true, (rule, None)) => format!("  · at {rule:#x}"),
+        };
+        println!("    {:>2}  {limit} {:>4}  {name}{condition}{saved}{place}", at + 1, rule.value);
+    }
+}
+
 /// An amount with commas between thousands: 10,222,480.
+/// Prints the deals of a club as the app lists them, in pounds, with the game's date and whether the app shows them on
+/// this build.
+fn sponsorships(session: &Session, club: u32) -> Result<()> {
+    let clubs = ClubIndex::new(session.clubs()?);
+    let club = clubs.get(club).with_context(|| format!("no club with UID {club}"))?;
+    let deals = match session.sponsorships(club) {
+        Ok(deals) => deals,
+        Err(SponsorshipReadError::Memory(err)) => return Err(err.into()),
+        Err(SponsorshipReadError::Unavailable(why)) => bail!("{why}"),
+    };
+    let checked = session.profile.as_ref().is_some_and(|profile| profile.sponsorships);
+    println!(
+        "{} ({}): {} deal(s); game date {}; the app shows them on this build: {}",
+        club.name,
+        club.uid,
+        deals.len(),
+        session.game_date().map_or_else(|| "unknown".to_owned(), |date| date.to_number().to_string()),
+        if checked { "yes" } else { "no" }
+    );
+    let date = |date: Option<FmDate>| date.map_or_else(|| "-".to_owned(), |date| date.to_number().to_string());
+    for deal in &deals {
+        println!(
+            "  kind {:>2} {:<24} {} to {}  {}y  per season {:>11}  total {:>12}  {}{:>3}%  reputation {:>5}{}",
+            deal.kind,
+            deal.name.unwrap_or("(no name)"),
+            date(deal.start),
+            date(deal.end),
+            deal.years.map_or_else(|| "-".to_owned(), |years| years.to_string()),
+            deal.per_season,
+            deal.total,
+            if deal.rises { "+" } else { "-" },
+            deal.percent,
+            deal.reputation,
+            if deal.ended == Some(true) { "  ended" } else { "" }
+        );
+    }
+    Ok(())
+}
+
 fn pounds(amount: u32) -> String {
     let digits = amount.to_string();
     let mut text = String::with_capacity(digits.len() + digits.len() / 3);
@@ -5580,6 +6132,68 @@ fn staff_release(session: &Session, ids: &[u32], restore_after: Option<u64>) -> 
         for change in &done {
             let back = read.iter().find(|s| s.uid == change.member).and_then(|s| s.club_uid);
             ensure!(back == Some(change.from_club), "member of staff {} is not back at his club", change.member);
+        }
+    }
+    Ok(())
+}
+
+/// Moves the whole staff of the club `from` to the club `to`, one after another in the order the app's Move all staff
+/// takes them (the senior team's manager first), each in his own job and planned from the game as the one before left
+/// it; one refused is said and stays. With `restore_after`, waits that many seconds and moves them back, the last one
+/// first, as an undo of the batch does.
+fn staff_move_all(session: &Session, from: u32, to: u32, restore_after: Option<u64>) -> Result<()> {
+    let all = session.staff()?;
+    let clubs = ClubIndex::new(session.clubs()?);
+    let club = |uid: u32| clubs.get(uid).with_context(|| format!("no club with UID {uid}"));
+    let (source, joining) = (club(from)?, club(to)?);
+    ensure!(from != to, "the staff are at {} already", source.name);
+    let job = |code: u8| job_name(code).map_or_else(|| format!("job {code}"), str::to_owned);
+    let mut ids: Vec<u32> = all.iter().filter(|s| s.club_uid == Some(from)).map(|s| s.uid).collect();
+    session.manager_first(source, &mut ids);
+    let staff = StaffIndex::new(all);
+    println!("{} staff of {} to {}", ids.len(), source.name, joining.name);
+    let mut done = Vec::new();
+    for id in ids {
+        let member = staff.get(id).with_context(|| format!("no member of staff with id {id}"))?;
+        match session.plan_staff_move(member, joining, None).and_then(|plan| session.apply_staff_plan(&plan)) {
+            Ok(change) => {
+                let grew = if change.grew { " (a department list grown)" } else { "" };
+                println!("{} (id {id}), {}: moved{grew}", member.name, job(change.job.0));
+                done.push(change);
+            }
+            Err(err) => println!("{} (id {id}): stays: {err}", member.name),
+        }
+    }
+    // Read them again as the lists would.
+    let count = |label: &str| -> Result<()> {
+        let read = session.staff()?;
+        let at = |uid: u32| read.iter().filter(|s| s.club_uid == Some(uid)).count();
+        let moved = done.iter().filter(|c| read.iter().any(|s| s.uid == c.member && s.club_uid == Some(to))).count();
+        println!(
+            "  {label}: {} staff at {}, {} at {}; {moved} of the {} moved at {}",
+            at(from),
+            source.name,
+            at(to),
+            joining.name,
+            done.len(),
+            joining.name
+        );
+        Ok(())
+    };
+    count("now")?;
+    if let Some(hold) = restore_after {
+        if hold > 0 {
+            println!("  moving them back in {hold} s");
+            std::thread::sleep(std::time::Duration::from_secs(hold));
+        }
+        for change in done.iter().rev() {
+            session.undo_staff_change(change)?;
+        }
+        count("back")?;
+        let read = session.staff()?;
+        for change in &done {
+            let back = read.iter().find(|s| s.uid == change.member).and_then(|s| s.club_uid);
+            ensure!(back == Some(from), "member of staff {} is not back at {}", change.member, source.name);
         }
     }
     Ok(())
@@ -6710,6 +7324,108 @@ fn clubs(session: &Session, text: Option<&str>, limit: usize, export: Option<(&P
             c.reputation.map_or_else(String::new, |r| r.to_string()),
             c.founded.map_or_else(String::new, |y| y.to_string())
         );
+    }
+    Ok(())
+}
+
+/// How many teams of one kind the containers hold: in all, the women's, and how many have each age limit.
+type KindCount = (usize, usize, BTreeMap<Option<u8>, usize>);
+
+/// What `national-teams` prints besides the list.
+struct NationalReport {
+    /// The squad of the first match's team of this kind.
+    squad: Option<u8>,
+    /// The teams of each one shown.
+    teams: bool,
+    /// The kinds of team of every container, counted.
+    kinds: bool,
+}
+
+fn national_teams(session: &Session, text: Option<&str>, limit: usize, report: NationalReport) -> Result<()> {
+    let started = Instant::now();
+    let teams = session
+        .national_teams()
+        .map_err(|reason| anyhow::anyhow!("this build has no national teams to read ({reason:?})"))?;
+    let elapsed = started.elapsed();
+    let index = fmlibre_core::NationalIndex::new(teams);
+    let hits = index.search(text.unwrap_or(""));
+    println!(
+        "Read {} national teams in {:.2} s; {} shown of {} matching.",
+        index.len(),
+        elapsed.as_secs_f64(),
+        hits.len().min(limit),
+        hits.len()
+    );
+    println!();
+    println!("{:>12}  {:<32}  {:<5}  {:>5}  {:>7}", "UID", "Nation", "Code", "Rep", "Players");
+    for team in hits.iter().take(limit) {
+        let name = if team.women { format!("{} (women)", team.name) } else { team.name.clone() };
+        println!(
+            "{:>12}  {:<32}  {:<5}  {:>5}  {:>7}",
+            team.uid,
+            clip(&name, 32),
+            team.code.as_deref().unwrap_or("-"),
+            team.reputation.map_or_else(String::new, |r| r.to_string()),
+            team.players
+        );
+        if report.teams {
+            for side in session.national_sides(team)? {
+                println!(
+                    "{:>12}  #{:<2} kind {:>2}  age limit {:>4}  rep {:>5}  players {:>3}",
+                    "",
+                    side.index,
+                    side.kind,
+                    side.age_limit.map_or_else(|| "none".to_owned(), |age| age.to_string()),
+                    side.reputation,
+                    side.players
+                );
+            }
+        }
+    }
+    if report.kinds {
+        // Kind -> (teams, women's teams, age limits with how many have each).
+        let mut kinds: BTreeMap<u8, KindCount> = BTreeMap::new();
+        for team in index.search("") {
+            for side in session.national_sides(team)? {
+                let entry = kinds.entry(side.kind).or_default();
+                entry.0 += 1;
+                entry.1 += usize::from(team.women);
+                *entry.2.entry(side.age_limit).or_default() += 1;
+            }
+        }
+        println!();
+        println!("Kinds of team in the containers:");
+        for (kind, (count, women, ages)) in kinds {
+            let ages: Vec<String> = ages
+                .into_iter()
+                .map(|(age, n)| format!("{}: {n}", age.map_or_else(|| "none".to_owned(), |age| format!("U{age}"))))
+                .collect();
+            println!("  kind {kind:>2}: {count:>3} teams ({women} women's); age limits {}", ages.join(", "));
+        }
+    }
+    if let Some(kind) = report.squad
+        && let Some(team) = hits.first()
+    {
+        let players = PlayerIndex::new(session.players()?);
+        let team_squad = session.national_squad(team, kind, &players)?;
+        println!();
+        println!(
+            "Team of kind {} of {}: {} players the game lists",
+            team_squad.kind,
+            team.name,
+            team_squad.players.len()
+        );
+        for member in &team_squad.players {
+            if let Some(player) = players.get(member.uid) {
+                println!(
+                    "  {:>10}  {:<30}  {:<12}  {}",
+                    player.uid,
+                    clip(&player.name, 30),
+                    player.positions.join(" "),
+                    player.club.as_deref().unwrap_or("-")
+                );
+            }
+        }
     }
     Ok(())
 }

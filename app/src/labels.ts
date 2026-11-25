@@ -13,7 +13,8 @@
 import { formatNumber } from "./format";
 import { intlLocale, strings } from "./i18n";
 import type { Strings } from "./i18n/en";
-import type { CaptainRole, City, Entity, Nation } from "./types";
+import { ruleFieldLabel } from "./squadRules";
+import type { CaptainRole, City, EditEntity, Nation } from "./types";
 
 export const ATTRIBUTE_LABELS = strings.attributes;
 
@@ -135,6 +136,15 @@ export const clubStaffText = strings.clubStaff;
 /** The club list, with the sidebar entry and the status-line count that go with it. */
 export const clubListText = strings.clubList;
 
+/** A club's league prize money, in its finances: what the league pays this season, and changing it. */
+export const leaguePrizesText = strings.leaguePrizes;
+/** A club's sponsorship deals, in its finances: each deal by its kind, what it pays and its term. */
+export const sponsorshipsText = strings.sponsorships;
+/** The Clubs tab's national teams: the list, the profile of a national team and why there may be none. */
+export const nationalText = strings.national;
+/** The Competitions tab: the competitions with squad rules, and the rules of the one picked, season by season. */
+export const competitionsText = strings.competitions;
+
 /**
  * The app around the lists: the sidebar (and the note at its foot, which depends on the connection, see
  * `ConnectionInfo.editable`), the status line and the connect panel.
@@ -146,6 +156,9 @@ export const graphicsText = strings.graphics;
 
 /** New versions: the notice under the masthead and Check for updates at the foot of the window. */
 export const updateText = strings.update;
+
+/** The note that asks for a star on GitHub, once, in the top right corner (see `StarRequest.tsx`). */
+export const starText = strings.star;
 
 /** A version of the game the editor was not checked with, or whose data did not check out: the notice about it. */
 export const compatibilityText = strings.compatibility;
@@ -201,11 +214,22 @@ export const tieText = strings.ties;
 /** A contract's bonuses and clauses: the button under them in the profile and its dialog. */
 export const clauseText = strings.clauses;
 
+/**
+ * The name of one of a nation's teams by the game's code for its kind ("Under 21"), as the game's national team screens
+ * name it; a kind the editor has no name for is named by its code ("Type 33").
+ */
+export function nationalTeamLabel(kind: number): string {
+  return nationalText.teamKinds[kind] ?? nationalText.teamType(kind);
+}
+
 /** A club's squad: the tab of its profile with its teams' players, the actions on a team and the captains. */
 export const squadText = strings.squad;
 
 /** CA growth: the tab of the watched players, each climbing to his potential a day at a time. */
 export const growthText = strings.growth;
+
+/** Batch traits dialog: the dialog that adds or removes preferred moves for a squad. */
+export const batchTraitsText = strings.batchTraits;
 
 /** The kind of team the game calls a B team (see `ClubTeam.kind`). */
 const B_TEAM_KIND = 3;
@@ -263,7 +287,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = strings.fields;
  * The name of an editable field, from the key `edit_fields` gives it ("current_ability", "attribute.finishing",
  * "position.st", "contract.wage", "finance.balance", …). A key it does not know is returned as it is.
  */
-export function fieldLabel(entity: Entity, key: string): string {
+export function fieldLabel(entity: EditEntity, key: string): string {
   const fixed = labelIn(FIELD_LABELS, key);
   if (fixed !== undefined) {
     return fixed;
@@ -280,6 +304,21 @@ export function fieldLabel(entity: Entity, key: string): string {
       const position = labelIn(POSITION_LABELS, name);
       return position === undefined ? key : editText.positionRating(position);
     }
+    case "prize": {
+      // A final position's amount: `prize.place.3`; the amounts per match have labels of their own.
+      const place = Number(key.split(".")[2]);
+      return name === "place" && Number.isInteger(place) ? strings.leaguePrizes.placeField(place) : key;
+    }
+    case "rule":
+      // A competition's squad rule: `rule.current.all_foreign_players_in_squad`.
+      return entity === "competition" ? ruleFieldLabel(key) : key;
+    case "team": {
+      // A national team's other teams: "team.10.reputation" is the reputation of its under-21s.
+      const kind = Number(name);
+      return entity === "nationalTeam" && Number.isInteger(kind) && key.endsWith(".reputation")
+        ? nationalText.teamReputation(nationalTeamLabel(kind))
+        : key;
+    }
     default:
       return key;
   }
@@ -292,6 +331,9 @@ export const homeText = strings.home;
 
 /** The page about the user: who they manage and the players they marked. */
 export const meText = strings.me;
+
+/** A player's development: the Development tab of his profile, the note under his abilities, a squad's changes. */
+export const progressText = strings.progress;
 
 /** The command palette and the keyboard shortcuts (see `CommandPalette` and `shortcuts.ts`). */
 export const paletteText = strings.palette;

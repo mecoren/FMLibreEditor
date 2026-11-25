@@ -361,7 +361,15 @@ mod tests {
     use super::*;
 
     fn competition(uid: u32, name: &str) -> Competition {
-        Competition { uid, name: name.to_owned(), short_name: None, nation: None, women: false, reputation: None }
+        Competition {
+            uid,
+            name: name.to_owned(),
+            short_name: None,
+            nation_uid: None,
+            nation: None,
+            women: false,
+            reputation: None,
+        }
     }
 
     #[test]

@@ -474,6 +474,21 @@ used = 0x84
 expansion = 0x8C
 owner = 0x90
 
+# A club's sponsorship deals (#114): the club points at a (begin, end, capacity) record whose list holds a pointer per
+# deal, each to an entry of 24 bytes. Read on Windows (Steam build 26340721) on VfB Stuttgart, whose 9 entries are the 9
+# deals of its Sponsorship screen with every amount and end date, and on a Serie BKT club on the Mac (Steam build
+# 26385295), whose deals on the screen match the entries' amounts at the save's rate.
+[sponsorship]
+club_list = 0x130         # in the club: pointer to the record of the list
+entry_size = 24
+start = 0x00              # u16 day of the year (with flags above bit 8), u16 year
+end = 0x04                # the same
+total = 0x08              # u32 pounds, for the whole deal
+per_season = 0x0C         # u32 pounds
+percent = 0x10            # u16: the amount falls by this much on relegation; a kit manufacturer's rises on promotion
+reputation = 0x12         # u16, the club's reputation when the deal was signed
+kind = 0x14               # u8, named as the game's screen does in sponsorship.rs
+
 [club_info]
 season_tickets = 0xC0
 founded = 0xD8
@@ -529,3 +544,106 @@ win = 0x148
 win_again = 0x14C
 draw = 0x150
 loss = 0x154
+
+# A nation's national teams (#169, docs/recon/fm27-national-teams.md), read on the Mac (Steam build 26385295, Apple
+# silicon, a save of 14 September 2026). Each nation has two containers (`db::NATIONAL_TEAM_CONTAINER`), one for its
+# men's teams and one for its women's: 251 of each, 502 in all. A container holds its teams as (begin, end, capacity)
+# of pointers, the senior team first; they are laid out as a club's team ([team]), with the container where a club's
+# team points at its club. The nation (`db::NATION`, [nation]) points at its two containers.
+[national]
+container_uid = 0x0C          # Italia's men's: 776, the nation's UID; the women's have a UID of their own
+container_teams = 0x18        # Italia's men's: 23 players in the senior team, a manager, a reputation of 8500
+container_women = 0xB9        # u8: 0 at all 251 men's containers, 1 at all 251 women's
+container_nation = 0x170      # pointer back to its nation, at all 502
+nation_code = 0x28            # an FM string: "ITA"
+nation_men = 0x110
+nation_women = 0x118
+
+# The game's transfers, and a move agreed for a later day, laid out as on Windows (see layout.toml and
+# crates/fmlibre-core/src/arranged.rs) but for the player's records, which sit in the person, 0x40 earlier as his other
+# fields there, and the records themselves, which take 24 bytes. Read on Steam build 26620374, Apple silicon, on the
+# Arsenal save of 16 July 2027: one TRANSFER_MANAGER, its 8,411 offers (FULL_TRANSFER_OFFER, 0xD0 bytes) and its 29
+# moves due, each the player's person block, the day and the offer's number, as each of the 29 players' entries and
+# offers say. Gonzalo Tapia's due on 17 July: offer 1,873 agreed (19), his entry of it waiting (2) with the contract he
+# is to have, and his records at +0x2E0 (1,873) and +0x2E8 (the entry). Of 40,369 players, 4,598 have both records,
+# mostly 24 bytes apart in the game's blocks of 24, and 2,716 only one. The offer's kind (+0x86): every entry of a
+# transfer with a fee (kind 2) names an offer of kind 2, every free move at the end of a contract (kind 7) one of kind 8.
+[transfers]
+manager_class = "TRANSFER_MANAGER"
+offers = 0x20
+due = 0x50
+due_flag = 0x68
+offer_class = "FULL_TRANSFER_OFFER"
+offer_size = 0xD0
+offer_one = 0x08
+offer_flags = 0x30
+offer_person = 0x38
+offer_buyer = 0x40
+offer_buyer_again = 0x48
+offer_seller = 0x50
+offer_fee = 0x58
+offer_number = 0x5C
+offer_count = 0x60
+offer_unset = [0x64, 0x68]
+offer_accepted = 0x6C
+offer_moved = 0x70
+offer_made = 0x74
+offer_lapses = 0x78
+offer_move_day = 0x7C
+offer_later = 0x80
+offer_state = 0x8D
+offer_kind = 0x86
+offer_payment = 0xA8
+entry_size = 0x48
+entry_one = 0x00
+entry_contract = 0x10
+entry_number = 0x28
+entry_no_amount = 0x2C
+entry_date = 0x38
+entry_state = 0x3E
+entry_one_again = 0x3F
+entry_agreed = 0x40
+entry_kind = 0x41
+due_size = 0x10
+due_person = 0x00
+due_day = 0x08
+due_number = 0x0C
+player_offer_numbers = 0x2E0 # 0x320 on Windows
+player_entries = 0x2E8       # 0x328 on Windows
+record_size = 0x18           # (begin, end, capacity), in a block of 24 of the game's; 0x28 on Windows
+
+# The rules a competition's squads are registered under (see layout.toml, crates/fmlibre-core/src/rules.rs and
+# docs/recon/fm27-league-rules.md), read on the Mac (Steam build 26620374, Apple silicon, the Arsenal save of 18 July
+# 2027). A competition as it is played starts with a lock, pthread's ('MUTX'), which takes 0x18 bytes more than the
+# Windows one, so the fields after it sit 0x18 further on; a rule group's pointer to its nation's rules sits 0x10
+# further on, and the records in a nation's container 8. The sets of fixture rules, their lists and the rules are laid
+# out as on Windows, and the records read alike, their traits told by the Itanium names of their classes. As on
+# Windows, 550 competitions read as played, 426 with squad rules, and 451 kinds of rule named by the game; the Premier
+# League (England's fixture rules 6) at least 8 players trained in the nation and at most 25 in the squad, in each
+# season.
+[rules]
+competition_class = "sicomps::ACTUAL_COMP"
+competition_db = 0x138        # 0x120 on Windows
+competition_record = 0x50     # 0x38 on Windows
+competition_group = 0x388     # 0x370 on Windows
+db_competition = 0xB0
+group_nation_rules = 0x1F0    # 0x1E0 on Windows
+nation_fixture_rules = 0x60
+fixture_next = 0x68
+fixture_squad_rules = 0x70
+# The days squads are registered by, as on Windows: UEFA's set holds the Champions, Europa and Conference League's six
+# each, 25 players a day, in a table of 74 places, 18 in use.
+fixture_registration = 0x18
+registration_size = 0x40
+registration_competition = 0x14
+registration_key = 0x18
+registration_most = 0x26
+rule_size = 0x20
+rule_condition = 0x00
+rule_competition = 0x04
+rule_value = 0x18
+rule_kind = 0x1C
+rule_compare = 0x1E
+container_rules = 0x578       # 0x570 on Windows
+container_files = 0x590       # 0x588 on Windows
+kind_anchor = "all_foreign_players_in_squad"

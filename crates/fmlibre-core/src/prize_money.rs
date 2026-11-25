@@ -11,6 +11,11 @@
 //! never changes them. A change is written over the amounts it found and read back, and its undo puts those back the
 //! same way. Whether the game pays from these amounts, and whether a change lasts through a save and a reload, is what
 //! the probe's `prizes` is there to find out.
+//!
+//! The app shows them in a club's finances, what the club's league pays, grouped as [`competition_prizes`] groups them,
+//! and changes them there, in every settings of the stage alike; only on the builds whose profile says they were read
+//! there and matched to the game's screens ([`crate::BuildProfile::prize_money`]). The game pays from these amounts and
+//! keeps them in its saves, but sets the next season's stages up from its database again.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -18,6 +23,7 @@ use std::fmt;
 use fmlibre_mem::{Process, is_user_pointer};
 use serde::Serialize;
 
+use crate::coded::Coded;
 use crate::players::nation_name;
 use crate::profile::{CompetitionLayout, Layout, PrizeMoneyLayout};
 use crate::rtti;
@@ -40,7 +46,9 @@ pub struct Competition {
     /// In the game's language.
     pub name: String,
     pub short_name: Option<String>,
-    /// The name of the nation it belongs to, in the game's language; none where the layout does not place it.
+    /// The nation whose competition it is, its UID and its name; none for a continent's, or where the layout does not
+    /// place it.
+    pub nation_uid: Option<u32>,
     pub nation: Option<String>,
     /// A women's competition.
     pub women: bool,
@@ -60,17 +68,15 @@ impl Competition {
         let uid = process.read_u32(address + fields.uid).ok().filter(|&uid| uid != 0)?;
         let word = |at: u64| process.read_u64(address + at).ok();
         let text = |at: u64| word(at).and_then(|pointer| read_fm_string(process, pointer));
-        let nation = fields
-            .nation
-            .and_then(word)
-            .filter(|&nation| is_user_pointer(nation))
-            .and_then(|nation| nation_name(process, layout, nation));
+        let nation = fields.nation.and_then(word).filter(|&nation| is_user_pointer(nation));
+        let nation_uid = nation.and_then(|nation| process.read_u32(nation + layout.nation.uid).ok());
         let women = fields.women.is_some_and(|at| process.read_bytes(address + at, 1).is_ok_and(|bytes| bytes[0] == 1));
         Some(Self {
             uid,
             name: text(fields.name)?,
             short_name: text(fields.short_name),
-            nation,
+            nation_uid,
+            nation: nation.and_then(|nation| nation_name(process, layout, nation)),
             women,
             reputation: None,
         })
@@ -133,6 +139,18 @@ pub enum PrizeAmount {
     Loss,
 }
 
+impl PrizeAmount {
+    /// The amount as the change log names it: `prize.place.3`, `prize.win`, `prize.draw`, `prize.loss`.
+    pub fn key(self) -> String {
+        match self {
+            PrizeAmount::Place(place) => format!("prize.place.{place}"),
+            PrizeAmount::Win => "prize.win".to_owned(),
+            PrizeAmount::Draw => "prize.draw".to_owned(),
+            PrizeAmount::Loss => "prize.loss".to_owned(),
+        }
+    }
+}
+
 impl fmt::Display for PrizeAmount {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -160,6 +178,28 @@ pub struct PrizeChange {
     patches: Vec<Patch>,
     /// For each settings changed: what the stage that holds them and the settings held when they were read.
     holders: Vec<Holder>,
+}
+
+impl PrizeChange {
+    /// Brings `found`, the settings as read before, up to date after this change was written, or undone.
+    pub fn note(&self, found: &mut [PrizeMoney], undone: bool) {
+        for edit in &self.edits {
+            let Some(prize) = found.iter_mut().find(|prize| prize.settings == edit.settings) else {
+                continue;
+            };
+            let value = if undone { edit.from } else { edit.to };
+            match edit.amount {
+                PrizeAmount::Place(place) => {
+                    if let Some(slot) = place.checked_sub(1).and_then(|at| prize.by_position.get_mut(at)) {
+                        *slot = value;
+                    }
+                }
+                PrizeAmount::Win => (prize.win, prize.win_again) = (value, value),
+                PrizeAmount::Draw => prize.draw = value,
+                PrizeAmount::Loss => prize.loss = value,
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -219,6 +259,35 @@ impl fmt::Display for PrizeError {
 }
 
 impl std::error::Error for PrizeError {}
+
+impl Coded for PrizeError {
+    fn code(&self) -> &'static str {
+        match self {
+            PrizeError::NotInLayout => "prize.notInLayout",
+            PrizeError::NoClass { .. } => "prize.noClass",
+            PrizeError::Unheld { .. } => "prize.unheld",
+            PrizeError::NoPlace { .. } => "prize.noPlace",
+            PrizeError::TooMuch { .. } => "prize.tooMuch",
+            PrizeError::Gone { .. } => "prize.gone",
+            PrizeError::Write(err) => err.code(),
+            PrizeError::Memory(err) => err.code(),
+        }
+    }
+
+    fn params(&self) -> Vec<(&'static str, String)> {
+        match self {
+            PrizeError::NoClass { class } => vec![("class", class.clone())],
+            PrizeError::Unheld { settings } | PrizeError::Gone { settings } => {
+                vec![("address", format!("{settings:#x}"))]
+            }
+            PrizeError::NoPlace { place, places } => vec![("place", place.to_string()), ("places", places.to_string())],
+            PrizeError::TooMuch { amount } => vec![("amount", amount.to_string()), ("most", MOST_PRIZE.to_string())],
+            PrizeError::Write(err) => err.params(),
+            PrizeError::Memory(err) => err.params(),
+            PrizeError::NotInLayout => Vec::new(),
+        }
+    }
+}
 
 impl From<fmlibre_mem::Error> for PrizeError {
     fn from(err: fmlibre_mem::Error) -> Self {
@@ -409,6 +478,173 @@ impl Session {
             pointer_at: None,
         })
     }
+
+    pub(crate) fn read_competition(&self, address: u64, layout: &CompetitionLayout) -> Option<Competition> {
+        if !is_user_pointer(address) {
+            return None;
+        }
+        let text_at = |object: u64, at: u64| {
+            self.process.read_u64(object + at).ok().and_then(|ptr| read_fm_string(&self.process, ptr))
+        };
+        let nation = layout
+            .nation
+            .and_then(|at| self.process.read_u64(address + at).ok())
+            .filter(|&nation| is_user_pointer(nation));
+        let nation_uid = nation.and_then(|nation| self.process.read_u32(nation + self.layout.nation.uid).ok());
+        let women =
+            layout.women.is_some_and(|at| self.process.read_bytes(address + at, 1).is_ok_and(|bytes| bytes[0] == 1));
+        Some(Competition {
+            uid: self.process.read_u32(address + layout.uid).ok()?,
+            name: text_at(address, layout.name)?,
+            short_name: text_at(address, layout.short_name),
+            nation_uid,
+            nation: nation.and_then(|nation| text_at(nation, self.layout.nation.name)),
+            women,
+            reputation: None,
+        })
+    }
+}
+
+/// Why the app shows no prize money on this build of the game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PrizeUnavailable {
+    /// Nobody has read the prize money on this build and matched it to the game's screens yet.
+    Build,
+    /// The build was checked, but what the editor found does not read as the game's.
+    Unreadable,
+}
+
+impl fmt::Display for PrizeUnavailable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            PrizeUnavailable::Build => "the prize money has not been checked on this build of the game",
+            PrizeUnavailable::Unreadable => "the prize money does not read as the game's on this build",
+        })
+    }
+}
+
+/// Why the prize money could not be read for the app.
+#[derive(Debug)]
+pub enum PrizeReadError {
+    Unavailable(PrizeUnavailable),
+    Memory(fmlibre_mem::Error),
+}
+
+impl fmt::Display for PrizeReadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            PrizeReadError::Unavailable(reason) => reason.fmt(f),
+            PrizeReadError::Memory(err) => err.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for PrizeReadError {}
+
+/// What a competition pays, as the app lists it: the settings of its stages that pay something, alike ones once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompetitionPrizes {
+    #[serde(flatten)]
+    pub competition: Competition,
+    /// A stage being played before one that has not started yet, then the longest list first.
+    pub stages: Vec<StagePrizes>,
+}
+
+/// What one or more settings of a competition's stages pay, alike in every amount, in pounds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StagePrizes {
+    /// Whether the stage has not started yet.
+    pub future: bool,
+    /// How many settings pay these amounts: one per group of a group stage.
+    pub count: usize,
+    /// By final position, the first place first; empty where the stage pays only per match.
+    pub by_position: Vec<u32>,
+    pub win: u32,
+    pub draw: u32,
+    pub loss: u32,
+    /// The settings that pay these amounts, which a change of them is written to.
+    #[serde(skip)]
+    pub settings: Vec<u64>,
+}
+
+/// The least share of the settings a stage holds that must lead to a competition that reads (a UID and a name) for the
+/// rest to be believed: every one did on the saves seen.
+const LEAST_NAMED: f64 = 0.9;
+
+impl Session {
+    /// Every league's settings, as [`Session::prize_money`] reads them, for the app: on the builds whose profile says
+    /// the prize money was checked there, and when what was found reads as the game's. One pass over the game's memory,
+    /// which takes a few seconds; [`competition_prizes`] groups them.
+    pub fn checked_prize_money(&self) -> Result<Vec<PrizeMoney>, PrizeReadError> {
+        let unavailable = |reason| Err(PrizeReadError::Unavailable(reason));
+        if !self.profile.as_ref().is_some_and(|profile| profile.prize_money) {
+            return unavailable(PrizeUnavailable::Build);
+        }
+        let found = match self.prize_money() {
+            Ok(found) => found,
+            Err(PrizeError::NotInLayout) => return unavailable(PrizeUnavailable::Build),
+            Err(PrizeError::Memory(err)) => return Err(PrizeReadError::Memory(err)),
+            Err(_) => return unavailable(PrizeUnavailable::Unreadable),
+        };
+        if !reads_as_the_games(&found) {
+            return unavailable(PrizeUnavailable::Unreadable);
+        }
+        Ok(found)
+    }
+}
+
+/// Whether settings read as the game's: stages hold some, and nearly all of those lead to a competition with a name.
+/// Offsets that read the wrong bytes would find no settings held, or competitions that do not read.
+fn reads_as_the_games(found: &[PrizeMoney]) -> bool {
+    let held: Vec<&PrizeMoney> = found.iter().filter(|prize| prize.stage != PrizeStage::Unheld).collect();
+    let named = held.iter().filter(|prize| prize.competition.as_ref().is_some_and(|c| !c.name.is_empty())).count();
+    !held.is_empty() && named as f64 >= LEAST_NAMED * held.len() as f64
+}
+
+/// The competitions that pay anything, by their name, each with what its stages pay; settings left over, and those
+/// whose competition does not read, are left out.
+pub fn competition_prizes(found: &[PrizeMoney]) -> Vec<CompetitionPrizes> {
+    let mut competitions: Vec<CompetitionPrizes> = Vec::new();
+    let mut at: HashMap<u32, usize> = HashMap::new();
+    for prize in found.iter().filter(|prize| prize.stage != PrizeStage::Unheld && prize.pays()) {
+        let Some(competition) = &prize.competition else {
+            continue;
+        };
+        let index = *at.entry(competition.uid).or_insert_with(|| {
+            competitions.push(CompetitionPrizes { competition: competition.clone(), stages: Vec::new() });
+            competitions.len() - 1
+        });
+        let stage = StagePrizes {
+            future: prize.stage == PrizeStage::Future,
+            count: 1,
+            by_position: prize.by_position.clone(),
+            win: prize.win,
+            draw: prize.draw,
+            loss: prize.loss,
+            settings: vec![prize.settings],
+        };
+        let stages = &mut competitions[index].stages;
+        // The second word per win is the same as the first in every settings seen: only the first is shown.
+        let alike = |other: &StagePrizes| {
+            (other.future, &other.by_position, other.win, other.draw, other.loss)
+                == (stage.future, &stage.by_position, stage.win, stage.draw, stage.loss)
+        };
+        match stages.iter_mut().find(|other| alike(other)) {
+            Some(other) => {
+                other.count += 1;
+                other.settings.push(prize.settings);
+            }
+            None => stages.push(stage),
+        }
+    }
+    for competition in &mut competitions {
+        competition.stages.sort_by_key(|stage| (stage.future, std::cmp::Reverse(stage.by_position.len())));
+    }
+    competitions.sort_by_cached_key(|c| (crate::text::fold(&c.competition.name), c.competition.uid));
+    competitions
 }
 
 /// How many `u32` amounts a list `(begin, end)` holds: none for an empty list, `None` for one that is not a list.
@@ -461,5 +697,107 @@ mod tests {
         assert!(prize(vec![0, 519_435], 0).pays());
         // The Süper Lig pays per match only.
         assert!(prize(Vec::new(), 114_699).pays());
+    }
+
+    fn held(uid: u32, name: &str, stage: PrizeStage, by_position: Vec<u32>, win: u32) -> PrizeMoney {
+        let competition = (stage != PrizeStage::Unheld).then(|| Competition {
+            uid,
+            name: name.to_owned(),
+            short_name: None,
+            nation_uid: None,
+            nation: None,
+            women: false,
+            reputation: None,
+        });
+        PrizeMoney {
+            settings: 0,
+            stage,
+            stage_address: None,
+            competition,
+            by_position,
+            win,
+            win_again: win,
+            draw: 0,
+            loss: 0,
+            by_position_at: 0,
+            vtable: 0,
+            pointer_at: None,
+        }
+    }
+
+    #[test]
+    fn competitions_list_once_with_alike_settings_counted() {
+        let found = vec![
+            held(11, "Premier League", PrizeStage::Started, vec![53_100_000, 50_400_000], 0),
+            // One settings per group, all alike: the Vertu Trophy's sixteen.
+            held(5, "Vertu Trophy", PrizeStage::Started, Vec::new(), 10_000),
+            held(5, "Vertu Trophy", PrizeStage::Started, Vec::new(), 10_000),
+            // A stage that pays nothing, and settings no stage holds, are left out.
+            held(33, "Serie BKT", PrizeStage::Started, Vec::new(), 0),
+            held(0, "", PrizeStage::Unheld, vec![2_147_580], 0),
+            // A league phase not started yet, after the stage being played.
+            held(1_301_394, "Champions League", PrizeStage::Future, vec![10_222_480], 1_803_967),
+            held(1_301_394, "Champions League", PrizeStage::Started, Vec::new(), 74_205),
+        ];
+        let listed = competition_prizes(&found);
+        let names: Vec<&str> = listed.iter().map(|c| c.competition.name.as_str()).collect();
+        assert_eq!(names, ["Champions League", "Premier League", "Vertu Trophy"]);
+        let cl = &listed[0].stages;
+        assert_eq!(cl.len(), 2);
+        assert!(!cl[0].future && cl[0].win == 74_205);
+        assert!(cl[1].future && cl[1].by_position == [10_222_480]);
+        assert_eq!(listed[2].stages.len(), 1);
+        assert_eq!(listed[2].stages[0].count, 2);
+    }
+
+    #[test]
+    fn a_change_written_or_undone_is_noted_in_the_settings_read() {
+        let mut found = vec![
+            PrizeMoney { settings: 0x10, ..held(33, "Serie BKT", PrizeStage::Started, vec![2_147_580; 3], 0) },
+            PrizeMoney { settings: 0x20, ..held(33, "Serie BKT", PrizeStage::Started, vec![2_147_580; 3], 0) },
+        ];
+        let edit = |settings, amount, from, to| PrizeEdit { settings, amount, from, to };
+        let change = PrizeChange {
+            edits: vec![
+                edit(0x10, PrizeAmount::Place(2), 2_147_580, 2_600_023),
+                edit(0x10, PrizeAmount::Win, 0, 111_111),
+                edit(0x20, PrizeAmount::Loss, 0, 22_222),
+            ],
+            patches: Vec::new(),
+            holders: Vec::new(),
+        };
+        change.note(&mut found, false);
+        assert_eq!(found[0].by_position, [2_147_580, 2_600_023, 2_147_580]);
+        assert_eq!((found[0].win, found[0].win_again), (111_111, 111_111));
+        assert_eq!((found[1].loss, found[1].win), (22_222, 0));
+        change.note(&mut found, true);
+        assert_eq!(found[0].by_position, [2_147_580; 3]);
+        assert_eq!((found[0].win, found[0].win_again, found[1].loss), (0, 0, 0));
+        assert_eq!(PrizeAmount::Place(3).key(), "prize.place.3");
+        assert_eq!(PrizeAmount::Win.key(), "prize.win");
+    }
+
+    #[test]
+    fn alike_settings_are_listed_with_each_of_their_addresses() {
+        let group =
+            |settings| PrizeMoney { settings, ..held(5, "Vertu Trophy", PrizeStage::Started, Vec::new(), 10_000) };
+        let listed = competition_prizes(&[group(0x10), group(0x20), group(0x30)]);
+        assert_eq!(listed[0].stages[0].settings, [0x10, 0x20, 0x30]);
+        assert_eq!(listed[0].stages[0].count, 3);
+    }
+
+    #[test]
+    fn settings_read_as_the_games_when_their_stages_name_competitions() {
+        let named = held(11, "Premier League", PrizeStage::Started, Vec::new(), 0);
+        let nameless = PrizeMoney { competition: None, ..named.clone() };
+        let unheld = held(0, "", PrizeStage::Unheld, Vec::new(), 0);
+        assert!(reads_as_the_games(&[named.clone(), unheld.clone()]));
+        // No stage holds any: the stage's pointer to its settings reads the wrong bytes.
+        assert!(!reads_as_the_games(&[unheld.clone(), unheld]));
+        assert!(!reads_as_the_games(&[]));
+        // Its pointer to the competition does.
+        assert!(!reads_as_the_games(&[named.clone(), nameless.clone()]));
+        let mostly: Vec<PrizeMoney> = std::iter::repeat_n(named, 19).chain([nameless]).collect();
+        assert!(reads_as_the_games(&mostly));
     }
 }

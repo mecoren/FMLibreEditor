@@ -105,6 +105,9 @@ const STAFF_DEPARTMENTS: Partial<Record<string, string>> = {
 };
 
 const errors: ErrorTexts = {
+  "team.nobodyInjured": () => "このチームに負傷者はいません。",
+  "team.noCohesion": () => "エディターはこのチームの連携を読み取れません：このバージョンのゲームで未確認か、どの選手にもクラブとの連携の記録がありません。",
+  "team.noTactics": () => "このチームが戦術をどれだけ理解しているか読み取れません：このバージョンのゲームではまだ確認されていないか、チームがあなたの選んだ戦術を使っていません。",
   "guard.unknownBuild": () =>
     "このバージョンのゲームは FMLibreEditor で未確認のため、ゲームへの書き込みは行いません。上部のお知らせの" +
     "「それでも編集する」を押すと編集できるようになります。",
@@ -146,6 +149,11 @@ const errors: ErrorTexts = {
     "契約できません。",
   "sign.poolFull": () =>
     "ゲームが新しい契約枠を作るまで、契約を追加する空きがありません。ゲームを1日進めてから、もう一度お試しください。",
+  "arrange.unknown": () => "このバージョンのゲームで、ゲームが移籍を保持している場所をエディターが見つけられません。",
+  "arrange.underWay": () => "この選手にはすでに合意済みの移動、または未回答のオファーがあります。",
+  "arrange.noMemory": () =>
+    "エディターはこのためのゲーム内メモリを確保できませんでした。システムが、ゲーム自身の関数を代わりに実行することを許可しませんでした。",
+  "arrange.made": () => "ゲームはすでにこの移籍を行ったか、手配で書き込まれた内容を変更したため、元に戻せません。",
   "sign.noModel": () => "このクラブのトップチームには、新しい契約の手本にできる通常の契約選手がいません。",
   "sign.noDate": () => "新しい契約の開始日となるゲーム内の日付を、エディターが読み取れませんでした。",
   "move.outOfRange": (p) => `${p.value} は${field(p.field)}として無効な値です。${p.min}〜${p.max} の範囲で入力してください。`,
@@ -627,6 +635,9 @@ export const ja: Strings = {
     "stadium.seating": "座席数",
     "stadium.used": "使用中の収容人数",
     "stadium.expansion": "拡張後の収容人数",
+    "prize.win": "リーグの賞金（勝利ごと）",
+    "prize.draw": "リーグの賞金（引き分けごと）",
+    "prize.loss": "リーグの賞金（敗戦ごと）",
   },
 
   profile: {
@@ -1136,6 +1147,35 @@ export const ja: Strings = {
     release: "全員解除",
     releasing: "契約解除中…",
     cancel: "キャンセル",
+
+    moveAll: "全スタッフの移籍",
+    moveAllTitle: "あなたと役員会を除く、クラブの全スタッフを別のクラブへ一度に移籍させます。先に確認画面が開きます",
+    moveNone: "このクラブには移籍できるスタッフがいません",
+    moved: (count: number, club: string) => `スタッフ${format(count)}人が${club}に移籍しました`,
+    undoMoveTitle: "移籍したスタッフを、同じ契約のままこのクラブに戻します",
+    moveTitle: "全スタッフの移籍",
+    moveSearch: "スタッフの移籍先クラブを検索",
+    movePick: "スタッフの移籍先クラブを選んでください。",
+    movePlanning: "移籍できる人を確認中…",
+    movePlan: (count: number, club: string) => `スタッフ${format(count)}人が${club}に移籍します`,
+    moveNobody: (club: string) => `このクラブのスタッフに、${club}へ移籍できる人はいません。`,
+    moveStays: {
+      managerTaken: (club: string) => `${club}にはすでに監督がいます`,
+      directorTaken: (club: string) => `${club}にはすでにフットボールディレクターがいます`,
+      yourClub: (club: string) => `あなたが${club}を率いています`,
+      other: "移籍できません",
+    },
+    moveDoes: [
+      "各スタッフは、新しいクラブのその職がある部門（メディカル・コーチ・スカウト）に加わります",
+      "職、週給、契約満了日は同じで、各契約はゲーム内の日付から始まります",
+      "監督やフットボールディレクターは、新しいクラブのその座が空いている場合だけ加わります。こちらで空いた座は" +
+        "空席のままで、クラブが補充します",
+      "あなた、役員会、エディターが移籍させられない人は残ります",
+      "変更履歴に記録され、1回の取り消しで全員をこのクラブに戻せます",
+    ],
+    moveHint: "「全員移籍」を押すまで、ゲーム内では何も変わりません。",
+    move: "全員移籍",
+    moving: "移籍中…",
   },
 
   clubList: {
@@ -1176,7 +1216,246 @@ export const ja: Strings = {
       maxReputation: "評価の上限",
     },
   },
+  /** The Clubs tab's national teams: each nation's men's and women's team, its senior team's squad and reputation. */
+  national: {
+    /** The button of the Clubs tab's switch that lists them, and the palette's command to go there. */
+    nav: "代表チーム",
+    switchLabel: "クラブまたは代表チーム",
+    search: "名前、コード、UIDで代表チームを検索",
+    summary: (total: number, shown: number) =>
+      total > shown ? `代表チーム：${format(total)} · 評価の上位${shown}チームを表示` : `代表チーム：${format(total)}`,
+    /** The message under an empty table; `filtered` is whether a filter is in effect. */
+    empty: (query: string, filtered: boolean) => {
+      if (query === "") {
+        return filtered ? "このフィルターに一致する代表チームはありません。" : "代表チームが見つかりません。";
+      }
+      return filtered ? `このフィルターで「${query}」に一致する代表チームはありません。` : `「${query}」に一致する代表チームはありません。`;
+    },
+    /** The small tag on a women's team. */
+    women: "女子",
+    columns: {
+      name: "国",
+      code: "コード",
+      reputation: "評価",
+      players: "選手",
+      uid: "UID",
+    },
+    filters: {
+      /** The label of the select of which teams to show. */
+      kind: "表示するチーム",
+      all: "すべてのチーム",
+      men: "男子代表",
+      women: "女子代表",
+    },
+    /** In the header of a profile, by the name. */
+    womensTeam: "女子代表チーム",
+    mensTeam: "男子代表チーム",
+    reputationShort: "評価",
+    reputationTitle: "トップチームの評価（0〜10,000）",
+    teamKinds: { 0: "トップチーム", 9: "U-23", 10: "U-21", 18: "U-20", 11: "U-19", 12: "U-18" },
+    teamType: (kind: number) => `タイプ ${kind}`,
+    teamsLabel: "この国のチーム",
+    teamReputation: (team: string) => `評価（${team}）`,
+    teamReputationTitle: "このチームの評価（0〜10,000）",
+    squadHeading: (team: string, count: number) => `${team}：${format(count)}人`,
+    squadLabel: (team: string) => `代表チームの選手：${team}`,
+    squadNote: "ゲームがこのチームに載せている選手を、ゲームの順に表示します。招集、キャプテン、監督の契約はここでは編集しません。",
+    actionsHint: "操作はトップチームに載っている全選手が対象です。元に戻す操作は変更履歴でも行えます。",
+    noTeams: "ゲームにはこの代表のチームがないため、表示できる選手や評価はありません。",
+    reading: "選手を読み込み中…",
+    noPlayers: "ゲームはこのチームに選手を載せていません。",
+    /** Where the tab cannot show national teams: why, for a version of the game the editor has not been checked with. */
+    unavailableTitle: "このバージョンのゲームでは代表チームを利用できません",
+    unavailableBuild: "このバージョンのゲームが代表チームをどこに持っているかはまだ誰も見つけていないため、誤ったメモリを読まないよう、エディターは何も表示しません。",
+    unavailableUnreadable: "エディターはこのバージョンのゲームで代表チームがあるはずの場所を調べましたが、見つかったものがゲームのデータとは読み取れないため、何も表示しません。",
+  },
 
+  leaguePrizes: {
+    title: "リーグの賞金",
+    league: (league) => `${league}が今シーズン支払う額`,
+    reading: "リーグの賞金をゲームから読み込んでいます… 初回は30秒以上かかることがあります。",
+    readAgain: "再読み込み",
+    readAgainTitle: "ゲームから金額を読み込み直します。その後に始まったステージにも賞金があるかもしれません",
+    paysNothing: "このクラブのリーグは今シーズン、最終順位別にも試合ごとにも賞金を支払いません。",
+    stageStarted: "進行中のステージ",
+    stageFuture: "未開始のステージ",
+    alike: (count) => `${format(count)}のグループまたはステージで同じ金額`,
+    byPosition: "最終順位別",
+    place: (place) => `${format(place)}位`,
+    perMatch: "試合ごと",
+    win: "勝利ごと",
+    draw: "引き分けごと",
+    loss: "敗戦ごと",
+    noList: "最終順位による賞金はありません。",
+    noPerMatch: "試合ごとの賞金はありません。",
+    note: "決勝の勝者・敗者などノックアウトラウンドの賞金と大会の参加報酬はまだ読み込みません。",
+    unavailableBuild: "このバージョンのゲームが賞金をどこに保持しているか、まだ誰も確認していません。誤ったメモリを読まないよう、エディターは何も表示しません。",
+    unavailableUnreadable: "エディターはこのバージョンのゲームで賞金があるはずの場所を調べましたが、見つかったものはゲームのものとして読めないため、何も表示しません。",
+    edit: "金額を変更",
+    editTitle: "リーグのこのステージが支払う額を、参加するすべてのクラブについて変更します",
+    save: "金額を保存",
+    saving: "保存中…",
+    cancel: "キャンセル",
+    everyClub: (league) =>
+      `${league}が参加するすべてのクラブに支払う額が変わります（このクラブだけではありません）。ゲームはセーブデータに保持しますが、今シーズンのみです。次のシーズンは自身の金額で設定し直します。変更履歴の「元に戻す」で元の金額に戻せます。`,
+    infoLabel: "賞金の変更が続く期間",
+    invalid: (most) => `0から${most}までの整数の金額を入力してください。`,
+    allNothing: "何も支払わないステージは一覧に表示されなくなります。少なくとも1つの金額を0より大きくしてください。",
+    placeField: (place) => `リーグの賞金（${format(place)}位）`,
+    changedIn: (league, groups) =>
+      groups > 1 ? `${league}のすべてのクラブ（${format(groups)}グループ）` : `${league}のすべてのクラブ`,
+  },
+
+  sponsorships: {
+    title: "スポンサー契約",
+    reading: "クラブのスポンサー契約を読み込み中…",
+    none: "このクラブにはスポンサー契約がありません。",
+    perSeason: "1シーズンあたり",
+    total: "総額",
+    term: "期間",
+    years: (count) => `${format(count)}年`,
+    unnamed: (kind) => `タイプ${format(kind)}`,
+    unnamedTitle: "この種類の契約は、ゲーム画面上の名前とまだ照合されていません。画面に表示されない場合もあります。",
+    ended: "終了",
+    endedTitle: "この契約はゲーム内の日付より前に終了しました。ゲームのスポンサー画面にはもう表示されません。",
+    falls: (percent) => `降格すると${format(percent)}%減額`,
+    rises: (percent) => `トップディビジョンに昇格すると${format(percent)}%増額`,
+    note: "読み取り専用です。ゲームが各契約に保存している金額です。ゲームのスポンサー画面には終了していない契約が表示されます。",
+    unavailableBuild: "このバージョンのゲームがスポンサー契約をどこに保存しているかはまだ確認されていないため、誤ったメモリを読まないよう表示しません。",
+    unavailableUnreadable: "このバージョンのゲームで想定される場所からスポンサー契約を探しましたが、見つかったものがゲームのデータとして読めないため、表示しません。",
+  },
+
+  competitions: {
+    nav: "大会",
+    search: "名前、国、UIDで大会を検索",
+    summary: (total: number, shown: number) =>
+      total > shown ? `${format(total)}大会中${format(shown)}大会` : `${format(total)}大会`,
+    empty: (query: string, filtered: boolean) => {
+      if (query === "") {
+        return filtered ? "この国にスカッドルールのある大会はありません。" : "スカッドルールのある大会が見つかりません。";
+      }
+      return filtered ? `この国で「${query}」に一致する大会はありません。` : `「${query}」に一致する大会はありません。`;
+    },
+    reading: "ゲームから大会のスカッドルールを読み込んでいます… 数秒かかります。",
+    readAgain: "再読み込み",
+    readAgainTitle: "ゲームからルールを読み込み直します",
+    listNote: "スカッドルールのない大会は一覧に表示されません。",
+    unavailableTitle: "表示できるスカッドルールがありません",
+    unavailableBuild: "このバージョンのゲームが大会のスカッドルールをどこに保持しているか、まだ誰も確認していません。誤ったメモリを読まないよう、エディターは何も表示しません。",
+    unavailableUnreadable: "エディターはこのバージョンのゲームでスカッドルールがあるはずの場所を調べましたが、見つかったものはゲームのものとして読めないため、何も表示しません。",
+    columns: {
+      name: "大会",
+      nation: "国",
+      level: "レベル",
+      rules: "ルール",
+      uid: "UID",
+    },
+    level: (level: number) => format(level),
+    rulesCount: (current: number, next: number | null) =>
+      next === null || next === current ? format(current) : `${format(current)} · ${format(next)}`,
+    rulesCountTitle: "今シーズンのスカッドルールの数。来シーズンで数が異なる場合はその数も表示します",
+    international: "国際",
+    filters: {
+      nation: "国",
+      allNations: "すべての国",
+    },
+    title: "スカッドルール",
+    intro: "この大会で、スカッドに登録できる、またはチームが1試合で選べる、ある種類の選手の人数です。外国籍やホームグロウンに数えられる選手はゲーム自身が決めます。",
+    seasons: { current: "今シーズン", next: "来シーズン" },
+    began: (year: number) => `${year}年に開始`,
+    begins: (year: number) => `${year}年に開始予定`,
+    noRules: "スカッドルールはありません。",
+    noNext: "ゲームに来シーズンのルールはありません。",
+    ruleColumns: {
+      rule: "ルール",
+      where: "カウント対象",
+      limit: "制限",
+      value: "選手",
+    },
+    atMost: "最大",
+    atLeast: "最低",
+    scopes: {
+      squad: "スカッド",
+      matchSquad: "試合登録メンバー",
+      eleven: "出場11人",
+      startingEleven: "先発11人",
+      bench: "ベンチ",
+    },
+    who: {
+      squadSize: "スカッドの選手",
+      foreign: "外国籍選手",
+      foreignExceptAsian: "外国籍選手（アジア人を除く）",
+      foreignGoalkeepers: "外国籍ゴールキーパー",
+      nonEu: "EU圏外の選手",
+      domestic: "自国籍選手",
+      domesticGoalkeepers: "自国籍ゴールキーパー",
+      goalkeepers: "ゴールキーパー",
+      outfield: "フィールドプレーヤー",
+      nonHomegrown: "ホームグロウンでない選手",
+      youthContract: "ユース契約の選手",
+      fullTime: "フルタイム契約の選手",
+      amateur: "アマチュア選手",
+      youthOrAmateur: "ユースまたはアマチュアの選手",
+      trialists: "テスト生",
+      loans: "レンタル選手",
+      internationals: "代表選手",
+      otherTeam: "他チームに登録された選手",
+      firstTeam: "トップチームに登録された選手",
+      over: (age: number) => `${format(age)}歳超の選手`,
+      under: (age: number) => `${format(age)}歳未満の選手`,
+      domesticUnder: (age: number) => `${format(age)}歳未満の自国籍選手`,
+      foreignOver: (age: number) => `${format(age)}歳超の外国籍選手`,
+      goalkeepersOver: (age: number) => `${format(age)}歳超のゴールキーパー`,
+      outfieldOver: (age: number) => `${format(age)}歳超のフィールドプレーヤー`,
+      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number) => {
+        const ages = `${format(fromAge)}–${format(toAge)}歳で育成`;
+        if (from === "club") {
+          return `クラブのホームグロウン（${ages}）`;
+        }
+        return from === "nation" ? `国のホームグロウン（${ages}）` : `クラブまたは国のホームグロウン（${ages}）`;
+      },
+      homegrownUnder: (age: number, fromAge: number, toAge: number) =>
+        `国のホームグロウンの${format(age)}歳未満の選手（${format(fromAge)}–${format(toAge)}歳で育成）`,
+    },
+    unnamedKind: (kind: number) => `種類${format(kind)}のルール`,
+    gameKey: (key: string) => `ゲーム内でのこのルールの名前：${key}`,
+    teamsFrom: (competition: string) => `${competition}のチーム`,
+    teamsFromUnknown: "別のディビジョンのチーム",
+    condition: (code: string) => `条件付き（${code}）`,
+    conditionTitle: "ゲームはこのルールを独自の条件で適用しますが、エディターはまだその条件を説明していません。",
+    years: (from: number | null, to: number | null) => {
+      if (from !== null && to !== null) {
+        return from === to ? `${from}` : `${from}–${to}`;
+      }
+      return from !== null ? `${from}年以降` : `${to}年まで`;
+    },
+    yearsTitle: "国のルールがこのルールを適用するシーズン（シーズンが始まる年で表示）",
+    leftAlone: "変更しません",
+    notSavedTitle: "セーブが保持する国のルールにはこのルールがないため、変更はセーブを読み込むと消えてしまいます。エディターは変更しません。",
+    notACountTitle: "選手数ではなく金額です。エディターは変更しません。",
+    noneChangeable: "これらのルールは、時期にかかわらずまだ変更できません。エディターは、セーブが保持するルールの中にも同じルールが見つかった場合にのみ変更します（セーブを読み込んでも変更が残るようにするためです）が、この大会のルールはそこに見つかっていません。現時点では、女子リーグ、メジャーリーグサッカー、一部のカップ戦が該当します。",
+    unsavedNote: "ゲームはこの大会のルールをどのセーブにも保持しません。セーブを読み込むたびに、また新しいシーズンのたびに、ゲーム自身が作り直します。そのためエディターはここでの変更を保持します：実行中のゲームに書き込み、このキャリア用に記憶し、接続するたび、またはデータを再読み込みするたびに書き直します。セーブを読み込んだ後は、変更を戻すためにエディターを一度接続してください（または「データを再読み込み」を押してください）。「変更履歴」の「元に戻す」で保持を解除できます。",
+    heldTag: "保持中",
+    heldTitle: (original: number) => `エディターがこの人数を保持し、ゲームを読み込むたびに書き直します。ゲーム本来の値は${format(original)}です。`,
+    savedDiffers: (value: number) => `セーブのルールでは${format(value)}`,
+    savedDiffersTitle: "ゲームはリストに従ってプレーし、セーブを読み込むときにセーブのルールからリストを作ります。ここで変更を保存すると両方が設定されます。",
+    edit: "ルールを変更",
+    editTitle: "この大会のスカッドルールの人数を変更します",
+    save: "ルールを保存",
+    saving: "保存中…",
+    cancel: "キャンセル",
+    invalid: (most: number) => `0から${format(most)}までの整数を入力してください。`,
+    shared: (names: string) => `このルールは${names}のルールでもあります。変更はそちらにも適用されます。`,
+    currentNote: (turn: string | null) =>
+      `ここでの変更は今シーズンの終わりまで有効です${turn === null ? "" : `（シーズンは${turn}に切り替わります）`}。ゲームはスカッドの人数を変更後の値ですぐに数えます。ゲーム自身の画面には1日経つと反映されます。`,
+    nextNote: (turn: string | null) =>
+      `ここでの変更は、シーズンが切り替わると${turn === null ? "" : `（${turn}）`}今シーズンのルールになり、それより後のシーズンにゲーム独自のルールがない限り、その後のシーズンにも残ります。ゲームの来シーズンのページにはすぐに表示されます。`,
+    lasts: "変更は、ゲームが従うリストと、セーブが保持する国のルールの両方に書き込まれるため、セーブを読み込んでも残ります。今シーズンのルールへの変更はシーズンの切り替わりで終わり、来シーズンのルールに置き換わります。「変更履歴」の「元に戻す」で元の人数に戻せます。",
+    infoLabel: "スカッドルールの変更はどう保持されるか",
+    ruleField: (season: string, rule: string) => `スカッドルール、${season}：${rule}`,
+    alsoFor: (count: number) =>
+      count === 1 ? "同じルールの他の1大会にも適用" : `同じルールの他の${format(count)}大会にも適用`,
+  },
   app: {
     stage: "ベータ",
     settingsLabel: "設定",
@@ -1359,6 +1638,13 @@ export const ja: Strings = {
     failed: "アップデートを確認できませんでした。",
   },
 
+  star: {
+    title: "FMLibreEditor を気に入っていただけましたか？",
+    text: "GitHub でスターを付けていただくと、より多くのプレイヤーに届き、開発も速く進みます。",
+    star: "GitHub でスターを付ける",
+    dismiss: "閉じる",
+  },
+
   edit: {
     unknownNation: "不明な国",
     unknownCity: "不明な都市",
@@ -1429,6 +1715,7 @@ export const ja: Strings = {
     swappedWith: (name: string) => `${name}とトレード`,
     released: (name: string) => `${name}を契約解除`,
     fee: (amount: string) => `移籍金 ${amount}`,
+    arranged: (date: string) => `ゲームは${date}に移動を行います`,
     optionRemoved: (amount: string) => `買い取りオプション（${amount}）を削除`,
     healed: (count: number) => `負傷${format(count)}件を治療`,
     lifted: (count: number) => `出場停止${format(count)}件を解除`,
@@ -1445,7 +1732,7 @@ export const ja: Strings = {
       change: "変更",
       status: "状態",
     },
-    kinds: { player: "選手", staff: "スタッフ", club: "クラブ" },
+    kinds: { player: "選手", staff: "スタッフ", club: "クラブ", nationalTeam: "代表チーム", competition: "大会" },
     stored: (change: string) => `内部値 ${change}`,
     undone: (time: string) => `${time}に元に戻しました`,
     undo: "元に戻す",
@@ -1701,9 +1988,31 @@ export const ja: Strings = {
     from: "移籍元",
     to: "移籍先",
 
-    modeLabel: "移籍またはトレード",
-    modeMove: "クラブへ移籍",
+    modeLabel: "移籍、今すぐ移動、またはトレード",
+    modeMove: "今すぐ移動",
     modeSwap: "選手とトレード",
+    modeArrange: "移籍",
+    arrangeNote:
+      "ゲームが次の日に、自身の移籍と同じように移籍を行います。選手の履歴には今季の試合が元のクラブのものとして残り、" +
+      "新しいクラブが移籍金とともに記録され、移籍金はゲームが支払います。",
+    moveNote:
+      "エディターがその場で選手を移動します。ゲームの履歴には記録されません。今季は新しいクラブの所属として表示され、" +
+      "移籍金もありません。",
+    arrangeUnavailable:
+      "このバージョンのゲーム、またはこのシステムでは、エディターがゲームに実行させる移籍を手配できません。" +
+      "「今すぐ移動」ならその場で移動します。",
+    arrangeChecking: "移籍を確認しています…初回はゲームの移籍処理を見つけるのに数秒かかります。",
+    movesOn: (date: string) => `ゲームは${date}に移動を行います`,
+    arrangeFee: (amount: string) => `移籍金 ${amount}、当日にゲームが支払います`,
+    arrangeContract: (wage: string, expires: string) => `契約：週${wage}、${expires}まで`,
+    arrangeDoes: [
+      "今すぐ手配されます。ゲーム内で次の日になると、ゲームが移動を行います",
+      "履歴には今季の試合が元のクラブのものとして残り、新しいクラブが移籍金とともに記録されます",
+      "移籍金は、ゲーム自身の移籍と同じく、当日にゲームが支払います",
+      "その日から新しいクラブとの契約になります。週給と契約期間は、新しい値を入力しない限り変わりません",
+      "変更履歴に記録され、当日まではワンクリックの元に戻す操作で取り消せます",
+    ],
+    arrangeButton: "移籍を手配",
 
     // Choosing the club
     searchLabel: "移籍先のクラブを検索",
@@ -1851,6 +2160,8 @@ export const ja: Strings = {
 
     // The foot
     hint: "「移籍」を押すまで、ゲーム内では何も変わりません。",
+    arrangeHint: "「移籍を手配」を押すまで、ゲーム内では何も変わりません。",
+    moveNowHint: "「今すぐ移動」を押すまで、ゲーム内では何も変わりません。",
     move: "移籍",
     moving: "移籍中…",
     cancel: "キャンセル",
@@ -2040,6 +2351,23 @@ export const ja: Strings = {
     cancel: "キャンセル",
   },
 
+  batchTraits: {
+    title: "チーム特徴の一括設定",
+    addMode: "+ チームに追加",
+    removeMode: "- チームから削除",
+    addHint: "選択したプレイスタイルをまだ持っていない選手に追加します。既存のプレイスタイルは保持されます。",
+    removeHint: "選択したプレイスタイルを持っている選手から削除します。他のプレイスタイルには影響しません。",
+    noneSelected: "このモードで選択された特徴はありません",
+    selectedCount: (count: number) => `${format(count)}件選択中`,
+    deselectAll: "すべて解除",
+    oppositeModeNote: "別のモードで選択済み",
+    applyNote: (players: number) => `選手${format(players)}人に適用 · 1クリックで元に戻せます`,
+    emptySquad: (players: number) => `選手${format(players)}人のスカッド`,
+    cancel: "キャンセル",
+    apply: "適用",
+    applying: "適用中…",
+  },
+
   squad: {
     teamsLabel: "チーム",
     teams: {
@@ -2082,8 +2410,41 @@ export const ja: Strings = {
       `${format(count)}人はトレーニングしていない（負傷など）ため、トレーニング履歴はそのままです`,
     refreshAll: "全員を回復",
     refreshAllTitle: "このチームの全選手のコンディションと試合勘を100%にし、完全に休養させます（疲労蓄積 -500）",
+    batchTraits: "チーム特徴の一括設定",
+    batchTraitsTitle: "このチームの選手にプレイスタイルを追加または削除します",
     maxAll: "能力値を最大化",
     maxAllTitle: "このチームの全選手の能力値をすべて最高にします：20（負傷しやすさとラフプレーは1）",
+    atItsBest: "チームを万全の状態に",
+    atItsBestTitle:
+      "「全員を治療」「全員を鼓舞」「全員を回復」「連携を最大化」「戦術を最大化」を一度に行います。「元に戻す」1回ですべて取り消せます。能力値と出場停止はそのままです。実行できない手順（負傷者がいないときの「全員を治療」など）は飛ばされ、結果にその旨が表示されます。戦術の各分野は、トレーニングが古くなるにつれ約6週間後から再び下がります。別の戦術に変えたら、もう一度押してください。ゲームが進むと画面に反映されます：ゲームで「続ける」を押してください",
+    atItsBestSkipped: (step, reason) => `「${step}」をスキップしました：${reason}`,
+    destroy: "チームを最悪の状態に",
+    destroyTitle:
+      "このチームの全選手を最悪の状態にします：士気と満足度、コンディション、試合勘と疲労蓄積、クラブとの連携、" +
+      "そしてチームの戦術をあなたが選んでいる場合は戦術の理解度。どの値も今より良くなることはなく、能力値・負傷・" +
+      "出場停止はそのままです。実行前に確認し、「元に戻す」1回ですべて取り消せます",
+    destroySteps: {
+      demoralize: "士気と満足度",
+      exhaust: "コンディションと試合勘",
+      minCohesion: "連携",
+      minTactics: "戦術",
+    },
+    moreActions: "その他の操作",
+    moreActionsTitle: "チーム全体への操作を1つずつ",
+    destroyDialog: {
+      title: "チームを最悪の状態にしますか？",
+      doesHeading: "一覧のすべての選手（ローン移籍中の選手も含む）が対象です",
+      does: [
+        "士気を最低の1に、満足度と出場時間への満足度を-100に",
+        "コンディションを0%、試合勘を35%、疲労蓄積を1000に",
+        "クラブとの連携を1に（連携の記録がある選手）",
+        "戦術の理解度を最低に（チームの戦術をあなたが選んでいる場合）",
+      ],
+      keeps: "どの値も今より良くなることはありません。能力値、負傷、出場停止はそのままです。",
+      ownClub: "これはあなた自身のクラブのチームです。",
+      hint: "ゲームが進行する前なら、「元に戻す」1回ですべて取り消せます。",
+      cancel: "キャンセル",
+    },
     hint: "操作は一覧のすべての選手（ローン移籍中の選手も含む）が対象です。元に戻す操作は変更履歴でも行えます。",
 
     // Freezing the whole team, under the actions
@@ -2824,6 +3185,31 @@ export const ja: Strings = {
     } as Record<string, (value: string) => string>,
   },
 
+  /** A player's development: the Development tab of his profile, the note under his abilities, the squad's arrows (see en.ts). */
+  progress: {
+    tabsLabel: "選手プロフィールのセクション",
+    tabs: { overview: "プロフィール", progress: "成長" },
+    lockedWhileEdited: "このタブを開くには編集を終了してください",
+    openTab: "成長タブを開く",
+    loading: "記録を読み込み中…",
+    failed: (reason: string) => `記録を読み込めませんでした：${reason}`,
+    since: (date: string) => `${date}以降`,
+    change: (from: string, to: string, date: string) => `${date}以降 ${from} → ${to}`,
+    rangeLabel: "期間",
+    ranges: { quarter: "3か月", year: "1年", all: "すべて" },
+    recorded: (count: number, first: string) => `記録：${count}件 · 最初の記録 ${first}`,
+    abilityTitle: "能力",
+    valueTitle: "市場価値",
+    attributesTitle: "変化した能力値",
+    noAttributeChanges: (date: string) => `${date}以降、変化した能力値はありません。`,
+    emptyTitle: "比較できる記録がまだありません",
+    emptyText:
+      "アプリはゲームのデータを読み込むたびに、ゲーム内時間でおよそ週に1回、全選手の能力、市場価値、能力値を記録します。ゲームを進めてデータを再読み込みすると、この選手の成長がここに表示されます。",
+    offTitle: "このセーブの記録はありません",
+    offText:
+      "アプリが記録を残すのは、あなたが操作する監督がいるセーブで、データがアプリのチェックに通るゲームバージョンの場合です。",
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "検索",
@@ -3066,6 +3452,54 @@ export const ja: Strings = {
     link: "新機能",
     command: "このバージョンの新機能",
     versions: {
+      "0.5.4": [
+        {
+          title: "移籍が選手の経歴に：",
+          text: "選手を移動するときの最初の選択肢になった「移籍」は、移籍をゲーム内の翌日に手配します。ゲームは自分の移籍と同じように実行し、移籍金を支払って選手の経歴に記録します。今シーズンの元のクラブでの試合は別の行に残ります。「今すぐ移動」はこれまでどおりすぐに移動します。",
+        },
+        {
+          title: "チームを万全の状態に、そして最悪の状態に：",
+          text: "クラブのスカッドタブで、ワンクリックでチーム全員を治療・鼓舞・回復し、連携と戦術を最大にします。「チームを最悪の状態に」は確認のあとで逆のことをします。どちらも 1 回の「元に戻す」で取り消せます。個別の操作は「その他の操作」にあります。",
+        },
+        {
+          title: "チーム特徴の一括設定：",
+          text: "クラブのスカッドタブの「その他の操作」にある「チーム特徴の一括設定」で、選んだ特性をチームの全選手に追加、または削除します。ほかの特性はそのままです。1 回の「元に戻す」で取り消せます。",
+        },
+        {
+          title: "全スタッフの移籍：",
+          text: "クラブのスタッフタブから、スタッフ全員を一度に別のクラブへ、それぞれ同じ役職のまま移籍させます。1 回の「元に戻す」で全員が戻ります。",
+        },
+        {
+          title: "代表チーム：",
+          text: "代表チームの A 代表に「全員を治療」「全員を鼓舞」「全員を回復」が加わり、スカッドの表にコンディション、試合勘、士気が表示されます。",
+        },
+        {
+          title: "スポンサー契約：",
+          text: "クラブの財務にスポンサー契約を読み取り専用で表示します。各契約のシーズンごとと合計の金額、期間、降格時に変わる内容がわかります。現在は Game Pass 0.9.2524.0 のみです。",
+        },
+        {
+          title: "修正：",
+          text: "一部のキャリアで、スタッフを正しく読み取れているのにスタッフのチェックが失敗し、スタッフが読み取り専用になって、治療、「連携を最大化」、「戦術を最大化」が拒否されていました。今は通ります。",
+        },
+      ],
+      "0.5.3": [
+        {
+          title: "FM27 の 11 月 17 日のアップデート：",
+          text: "Windows と macOS では Game Pass 0.9.2524.0 と Steam ビルド 26620374 に対応しました。アップデートで位置が変わったクラブの財務と、チームが使う戦術を再び読み取れます。",
+        },
+        {
+          title: "代表チーム：",
+          text: "クラブ一覧の上の切り替えで、各国の男子と女子の代表チームを表示します。チームのスカッド、ユースチーム（U-21、U-20 など）とそのスカッド、それぞれの評価を確認でき、評価は編集できます。",
+        },
+        {
+          title: "リーグの賞金：",
+          text: "クラブの概要に、所属リーグが今シーズン支払う賞金を最終順位別と試合ごとに表示します。金額はシーズン終了まで、リーグの全クラブ分を変更できます。",
+        },
+        {
+          title: "修正：",
+          text: "ユース選手が 2020 年以降に生まれたセーブでも、エディターが書き込み前に行うチェックで止まらなくなりました。",
+        },
+      ],
       "0.5.2": [
         {
           title: "マイクラブ：",

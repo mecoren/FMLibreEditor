@@ -17,8 +17,9 @@ import {
 import { createPortal } from "react-dom";
 import { rowMenuText } from "./labels";
 
-/** A row of a list of people, or one of clubs; only clubs name the first action "copy club name". */
-export type RowEntity = "player" | "staff" | "club";
+/** A row of a list of people, or one of clubs, national teams or competitions; only clubs name the first action
+ * "copy club name". */
+export type RowEntity = "player" | "staff" | "club" | "nationalTeam" | "competition";
 
 /** What the menu offers: the name as the list shows it, and the game's UID as a string. */
 export function rowMenuProps(kind: RowEntity, name: string, uid: number) {
@@ -51,7 +52,7 @@ function readRow(row: HTMLElement): Selection | null {
   const { rowEntity: kind, rowName: name, rowUid: raw } = row.dataset;
   const uid = Number(raw);
   if (
-    (kind !== "player" && kind !== "staff" && kind !== "club") ||
+    (kind !== "player" && kind !== "staff" && kind !== "club" && kind !== "nationalTeam" && kind !== "competition") ||
     !name ||
     raw === undefined ||
     !Number.isInteger(uid)

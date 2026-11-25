@@ -26,8 +26,8 @@ export const SHORTCUTS = {
   apply: { key: "s" },
 } satisfies Record<string, Shortcut>;
 
-/** The shortcut of the list whose tab is at `index`, from 0: the main modifier with 1, 2 and so on. */
-export const viewShortcut = (index: number): Shortcut => ({ key: String(index + 1) });
+/** The shortcut of the list whose tab is at `index`, from 0: the main modifier with 1, 2 and so on, and 0 for the tenth. */
+export const viewShortcut = (index: number): Shortcut => ({ key: index === 9 ? "0" : String(index + 1) });
 
 /**
  * The letter or digit a key press stands for. A digit goes by where the key is, as the digits of a French keyboard

@@ -4,6 +4,7 @@ import { call } from "./api";
 import { converts, toPounds, toShown } from "./currency";
 import type {
   ApplyReport,
+  ArrangedPreview,
   BatchUndo,
   CaptainRole,
   Scouted,
@@ -12,7 +13,10 @@ import type {
   ClubName,
   ClubStaffRow,
   ClubTeam,
+  CompetitionRulesRead,
+  CompetitionRulesSet,
   EditField,
+  EditEntity,
   Entity,
   FieldEdit,
   FieldValues,
@@ -29,11 +33,16 @@ import type {
   MoveTerms,
   NameKind,
   Nation,
+  NationalProfile,
+  NationalStatus,
+  NationalTeamAction,
   PersonNames,
   RoomMaker,
+  RuleInput,
   StadiumName,
   TeamAction,
   TeamFreeze,
+  TeamReport,
   TemplatePreset,
   TemplateProfile,
   TemplateQuery,
@@ -41,7 +50,21 @@ import type {
 } from "./types";
 
 /** The fields of players or of staff the editor can change, in display order. */
-export const editFields = (entity: Entity) => call<EditField[]>("edit_fields", { entity });
+export const editFields = (entity: EditEntity) => call<EditField[]>("edit_fields", { entity });
+
+/**
+ * The squad rules of every competition that has some, this season's and next season's, or why this version of the game
+ * shows none. The first time, and with `again`, the editor reads them from the game, which takes a few seconds; after
+ * that it gives them as read then, with the changes it made since.
+ */
+export const competitionRules = (again: boolean) => call<CompetitionRulesRead>("competition_rules", { again });
+
+/**
+ * Sets squad rules of the competition `competition`, each as its list showed it, and logs each rule changed (in one
+ * batch when there are more), which Undo in Changes puts back.
+ */
+export const setCompetitionRules = (competition: number, changes: RuleInput[]) =>
+  call<CompetitionRulesSet>("set_competition_rules", { competition, changes });
 
 /**
  * Brings the player `uid` back from his loan: it now ends on the game's date, its last day, and he is back at his club
@@ -149,10 +172,10 @@ export const playerTemplate = (query: TemplateQuery) => call<TemplateProfile>("p
 export const listNations = () => call<Nation[]>("list_nations");
 
 /** Every editable field of one player or member of staff, as stored, read from the game now. */
-export const readValues = (entity: Entity, uid: number) => call<FieldValues>("read_values", { entity, uid });
+export const readValues = (entity: EditEntity, uid: number) => call<FieldValues>("read_values", { entity, uid });
 
 /** Writes `edits` (values as stored). Each one is checked and written on its own; refused ones change nothing. */
-export const applyEdits = (entity: Entity, uid: number, edits: FieldEdit[]) =>
+export const applyEdits = (entity: EditEntity, uid: number, edits: FieldEdit[]) =>
   call<ApplyReport>("apply_edits", { entity, uid, edits });
 
 /**
@@ -404,6 +427,20 @@ export const clubStaff = (club: number) => call<ClubStaffRow[]>("club_staff", { 
  */
 export const releaseClubStaff = (club: number) => call<MassReport>("release_club_staff", { club });
 
+/**
+ * The staff of the club `club` as moving all of them to the club `to` would leave them, each with why they would stay
+ * (none for one who moves): you, the board, a director of football or a manager whose place at `to` is taken, ...
+ * Nothing is written; refused as a whole for the same club, or a men's and a women's club.
+ */
+export const planClubStaffMove = (club: number, to: number) =>
+  call<ClubStaffRow[]>("plan_club_staff_move", { club, to });
+
+/**
+ * Moves every member of staff of the club that can be moved to the club `to`, each in their own job and on their
+ * contract, logged as one batch, undone with `undoBatch`; `applied` counts them, `failed` the moves the game refused.
+ */
+export const moveClubStaff = (club: number, to: number) => call<MassReport>("move_club_staff", { club, to });
+
 /** The jobs `changeStaffJob` gives, and a move or signing of staff can, by contract code. */
 export const staffJobs = () => call<number[]>("staff_jobs");
 
@@ -421,6 +458,22 @@ export const offeredStaffJobs = (): Promise<number[]> =>
  */
 export const movePlayer = (uid: number, club: number, terms: MoveTerms, fee?: number, release?: number) =>
   call<LoggedChange>("move_player", { uid, club, terms, fee, release });
+
+/**
+ * Checks that the transfer of the player `uid` to the club `club` can be arranged for the game to make the next day, for
+ * `fee` pounds, on `terms`, and says what it would be. Nothing is written; when it cannot, the error says why. The
+ * first time it looks for the game's transfers, which takes a few seconds.
+ */
+export const planArrangedTransfer = (uid: number, club: number, terms: MoveTerms, fee?: number) =>
+  call<ArrangedPreview>("plan_arranged_transfer", { uid, club, terms, fee });
+
+/**
+ * Arranges the transfer for the game to make the next day: on that day the game moves him, writes the move into his
+ * history (the season's row with his old club kept, the fee with the new one) and pays the fee. Logged as a change of
+ * his club with `moved.arranged`; one undo takes it back until the day.
+ */
+export const arrangeTransfer = (uid: number, club: number, terms: MoveTerms, fee?: number) =>
+  call<LoggedChange>("arrange_transfer", { uid, club, terms, fee });
 
 /**
  * Checks that the players `uid` and `other` can swap clubs, each joining the other's senior team on his own contract,
@@ -453,6 +506,16 @@ export const keepPlaying = (uid: number) => call<LoggedChange>("keep_playing", {
 /** The teams of a club, the senior team first, with their players and the live values a squad screen shows. */
 export const clubSquads = (uid: number) => call<ClubTeam[]>("club_squads", { uid });
 
+/** Whether this build of the game has national teams to show, and if not, why. */
+export const nationalStatus = () => call<NationalStatus>("national_status");
+
+/**
+ * The national team `uid` as its profile shows it, read now: its list row, its teams, and its team of kind `kind` with
+ * the players (its senior team when `kind` is null, or when it has no team of that kind).
+ */
+export const nationalProfile = (uid: number, kind: number | null) =>
+  call<NationalProfile>("national_squad", { uid, kind });
+
 /**
  * Makes the player `uid` the captain or vice-captain of the club's team `team` (see `ClubTeam.index`); he must play
  * for that team. When he held the other role, the two captains swap. Logged with `captaincy` and undone as one change.
@@ -466,7 +529,24 @@ export const setCaptain = (club: number, team: number, role: CaptainRole, uid: n
  * batch, undone with `undoBatch`; `applied` counts the changes (an injured player healed counts once).
  */
 export const teamAction = (club: number, team: number, action: TeamAction) =>
-  call<MassReport>("team_action", { club, team, action });
+  call<TeamReport>("team_action", { club, team, action });
+
+/** Heal all, Inspire all or Refresh all for the players the senior team of the national team `uid` lists. */
+export const nationalTeamAction = (uid: number, action: NationalTeamAction) =>
+  call<MassReport>("national_team_action", { uid, action });
+
+/**
+ * Adds or removes traits for every player of the club's team `team`.
+ * `addTraits` are trait bits (0..63) to set to 1.
+ * `removeTraits` are trait bits (0..63) to set to 0.
+ * The changes are logged as one batch, undone with `undoBatch`.
+ */
+export const batchTraitsTeam = (
+  club: number,
+  team: number,
+  addTraits: number[],
+  removeTraits: number[],
+) => call<MassReport>("batch_traits_team", { club, team, addTraits, removeTraits });
 
 /** The human manager's club, its money, its squad line by line and the players to let go; fast. */
 export const scoutingOverview = () => call<ScoutingOverview>("scouting_overview");
