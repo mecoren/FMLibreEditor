@@ -12,11 +12,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use fmlibre_core::{
     Arranged, ArrangedPlan, ArraySource, Buyer, COHESION_RANGE, CaptainRole, CaptainSet, Change, ChangeRow, Check,
-    Clause, ClauseSet, ClubDetails, ClubFilter, ClubIndex, ClubMove, ClubSummary, Coded, CohesionSet, Competition,
-    CompetitionPrizes, CompetitionRules, DEFAULT_SEASONS, DIRECTOR_OF_FOOTBALL, Earlier, EditError, Entity,
-    EntityArrays, ExportFormat, ExportHeader, Exported, FeePlan, Field, FmDate, GAME_EXE, GAME_PLUGIN, GameInfo,
-    GraphicsCounts, GraphicsIndex, GrowNote, GrowTarget, HOMEGROWN_RULES, Healed, Health, Kind, LEAST_CA,
-    LEAST_SEASONS, LOAN_EXPIRES, LOAN_OPTION_FEE, LeagueTable, Lifted, Listed, Loan, Lock, MANAGER, MOST_CA,
+    CitiesError, CityPage, Clause, ClauseSet, ClubDetails, ClubFilter, ClubIndex, ClubMove, ClubSummary, Coded,
+    CohesionSet, Competition, CompetitionPrizes, CompetitionRules, DEFAULT_SEASONS, DIRECTOR_OF_FOOTBALL, Earlier,
+    EditError, Entity, EntityArrays, ExportFormat, ExportHeader, Exported, FeePlan, Field, FmDate, GAME_EXE,
+    GAME_PLUGIN, GameInfo, GraphicsCounts, GraphicsIndex, GrowNote, GrowTarget, HOMEGROWN_RULES, Healed, Health, Kind,
+    LEAST_CA, LEAST_SEASONS, LOAN_EXPIRES, LOAN_OPTION_FEE, LeagueTable, Lifted, Listed, Loan, Lock, MANAGER, MOST_CA,
     MOST_SEASONS, MoveError, MovePlan, MoveTerms, NameChange, NameKind, Nation, NationalIndex, NationalSide,
     NationalTeamSummary, NationalUnavailable, NewContract, NewStaffContract, Operation, Paid, People, PersonNames,
     Picture, Planned, PlayerDetails, PlayerFilter, PlayerIndex, PlayerOrder, PlayerSummary, PrizeAmount, PrizeChange,
@@ -3720,7 +3720,7 @@ macro_rules! coded_failures {
     )*};
 }
 
-coded_failures!(EditError, MoveError, PrizeError, RuleError, ScoutError, SessionError, fmlibre_mem::Error);
+coded_failures!(CitiesError, EditError, MoveError, PrizeError, RuleError, ScoutError, SessionError, fmlibre_mem::Error);
 
 impl<T> From<std::sync::PoisonError<T>> for Failure {
     fn from(err: std::sync::PoisonError<T>) -> Self {
@@ -5817,6 +5817,15 @@ fn birth_cities(state: State<'_, AppState>) -> Result<Vec<fmlibre_core::City>, F
     Ok(connection.session.birth_cities(connection.players.iter()))
 }
 
+/// The cities of the game's database whose name holds every word of `query`, accents and case ignored, by name: at most
+/// `limit` of them, and whether more match. Only reads memory.
+#[tauri::command]
+fn search_cities(state: State<'_, AppState>, query: String, limit: usize) -> Result<CityPage, Failure> {
+    let guard = state.0.lock()?;
+    let connection = guard.as_ref().ok_or_else(not_connected)?;
+    Ok(connection.session.search_cities(&query, limit)?)
+}
+
 /// The headers of `save_scout_report`: the UID of the player the report is about, and what the body is, "png" or
 /// "pdf".
 const REPORT_PLAYER_HEADER: &str = "x-fmlibre-player";
@@ -6676,6 +6685,7 @@ pub fn run() {
             save_scout_report,
             youth_intakes,
             birth_cities,
+            search_cities,
             set_captain,
             team_action,
             national_team_action,

@@ -2067,6 +2067,13 @@ export interface City {
   nationUid: number | null;
 }
 
+/** The cities of the game's database that match a search, by name (`search_cities`). */
+export interface CityPage {
+  cities: City[];
+  /** Whether more cities match than the page holds: another search, narrower, finds them. */
+  more: boolean;
+}
+
 /** The team of the club that lists a player (named by `teamLabel`). */
 export interface IntakeTeam {
   index: number;

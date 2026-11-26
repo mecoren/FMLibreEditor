@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use fmlibre_mem::{Module, Process, find_processes, is_user_pointer, list_modules};
 
 use crate::calibrate::{EntityArrays, calibrate, find_missing};
+use crate::cities::CityCache;
 use crate::clubs::{ClubDetails, ClubSummary, full_finance_class, read_club_details, read_clubs, stadium_class};
 use crate::coded::Coded;
 use crate::date::FmDate;
@@ -185,6 +186,12 @@ pub struct Session {
     pub(crate) cup_stages: Mutex<CachedCupStages>,
     /// Held while those stages are being found: what asks for them meanwhile waits for that pass.
     pub(crate) cup_scan: Mutex<()>,
+    /// The cities of the game's database, by name, read once the birth city is asked to be picked from them (see
+    /// `cities.rs`): none until then, and read again when the game has loaded another save since.
+    pub(crate) cities: Mutex<CityCache>,
+    /// Held while those cities are being read: what asks for them meanwhile waits for that pass rather than read the
+    /// game's memory a second time.
+    pub(crate) cities_scan: Mutex<()>,
     /// The vtable of the retirement manager, once its class name has been checked.
     retirement_class: OnceLock<u64>,
     /// Where the static pointer to the retirement manager is, once looked for: kept when found, and looked for again
@@ -262,6 +269,8 @@ impl Session {
             league_scan: Mutex::new(()),
             cup_stages: Mutex::new(None),
             cup_scan: Mutex::new(()),
+            cities: Mutex::new(None),
+            cities_scan: Mutex::new(()),
             retirement_class: OnceLock::new(),
             retirement_place: Mutex::new(None),
             game_class: OnceLock::new(),
@@ -613,6 +622,8 @@ impl Session {
             league_scan: Mutex::new(()),
             cup_stages: Mutex::new(None),
             cup_scan: Mutex::new(()),
+            cities: Mutex::new(None),
+            cities_scan: Mutex::new(()),
             retirement_class: OnceLock::new(),
             retirement_place: Mutex::new(None),
             game_class: OnceLock::new(),

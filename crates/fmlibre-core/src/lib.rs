@@ -7,6 +7,7 @@ mod arranged;
 #[cfg(target_os = "macos")]
 pub mod bridge_setup;
 mod calibrate;
+mod cities;
 mod clauses;
 mod clubs;
 mod coded;
@@ -66,6 +67,7 @@ mod youth_intake;
 
 pub use arranged::{Arranged, ArrangedPlan};
 pub use calibrate::{ArrayRef, EntityArrays, calibrate};
+pub use cities::{CitiesError, CityPage};
 pub use clauses::{
     ClausePlan, ClauseSet, MOST_CLAUSE_AMOUNT, MOST_CLAUSE_CONDITION, RELEASE_CLAUSE, RELEASE_CLAUSES,
     release_clause_expiry, release_clause_never_expires,

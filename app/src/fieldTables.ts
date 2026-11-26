@@ -3,8 +3,8 @@
 
 import { editFields, listNations } from "./editing";
 import { nameCities, nameNations } from "./labels";
-import { birthCities } from "./scoutApi";
-import type { City, EditEntity, EditField, Nation } from "./types";
+import { birthCities, searchCities } from "./scoutApi";
+import type { City, CityPage, EditEntity, EditField, Nation } from "./types";
 
 const tables = new Map<EditEntity, Promise<EditField[]>>();
 let nations: Promise<Nation[]> | null = null;
@@ -68,6 +68,18 @@ export function birthCityList(): Promise<City[]> {
     });
   }
   return cities;
+}
+
+/**
+ * The cities of the game's database whose name holds every word of `query`, accents and case ignored, by name: at most
+ * `limit` of them. Searched again at every query, as the game's database is not held in the browser; named for the
+ * change log, as a city of birth is picked from them.
+ */
+export function searchCityList(query: string, limit: number): Promise<CityPage> {
+  return searchCities(query, limit).then((page) => {
+    nameCities(page.cities);
+    return page;
+  });
 }
 
 /**

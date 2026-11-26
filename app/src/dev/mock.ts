@@ -5319,6 +5319,17 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return youthIntakes({ players, clubs, ratings, women }, (args?.club as number | null) ?? null, cityOf) as T;
     case "birth_cities":
       return BIRTH_CITIES as T;
+    case "search_cities": {
+      // The cities of the game's database are the fixture's, searched the way the real command searches them: every
+      // word of the query in the name, accents and case ignored, by name, at most `limit` of them.
+      const query = String(args?.query ?? "");
+      const limit = Math.min(Math.max(Number(args?.limit ?? 50), 1), 200);
+      const words = fold(query).split(/\s+/).filter(Boolean);
+      const hits = BIRTH_CITIES.filter((city) => words.every((word) => fold(city.name).includes(word))).sort(
+        (a, b) => fold(a.name).localeCompare(fold(b.name)) || (a.uid ?? 0) - (b.uid ?? 0),
+      );
+      return { cities: hits.slice(0, limit), more: hits.length > limit } as T;
+    }
     case "save_scout_report": {
       // Nothing is written in a browser: the report names the file a real save would have.
       const player = players.find((p) => p.uid === Number(args?.uid));

@@ -32,6 +32,9 @@ const NONE = "__none__";
 /** From how many choices a list is opened as a search: a dozen or so fit in a glance, and a box over them is a step. */
 const SEARCH_FROM = 12;
 
+/** How long a search waits for the typing to stop before it asks: a query is read at every key otherwise. */
+const SEARCH_WAIT = 200;
+
 export interface SelectOption {
   /** The value the app holds; "" for no choice. */
   value: string;
@@ -72,6 +75,12 @@ interface SelectFieldProps {
    * does not; a caller that knows better — a list that is long but has no names to search — says so.
    */
   searchable?: boolean;
+  /**
+   * Where the choices of a search come from, where they cannot all be held here: a city of birth is one of the tens of
+   * thousands of the game's database, so the box asks the game for those its text matches (see `CityInput`), and the
+   * choices the caller passes are the ones in hand, shown before the box is typed in.
+   */
+  search?: (query: string) => Promise<SelectOption[]>;
 }
 
 /** A choice of the list, and the heading of the group it came from. */
@@ -176,10 +185,16 @@ function SearchField({
   field,
   className,
   triggerRef,
+  search,
 }: SelectFieldProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  // What a search of the game's own answered, and the text it answered: kept while a newer text is asked for, so that
+  // the list does not empty between two keys.
+  const [found, setFound] = useState<{ query: string; options: SelectOption[] } | null>(null);
+  // The last choice picked from those: its label stays on the trigger, which no list holds any more.
+  const [choice, setChoice] = useState<SelectOption | null>(null);
   const box = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const base = useId();
@@ -210,24 +225,66 @@ function SearchField({
       : rows.filter((_, index) => words.every((word) => names[index].includes(word)));
   }, [names, query, rows]);
 
-  const picked = all.find((option) => option.value === value);
+  // A search of the game's own stands in for the choices in hand once something is typed: the list is then what the
+  // game answers with, not the handful the caller passed. Each query waits for the typing to stop before it is asked.
+  useEffect(() => {
+    if (search === undefined) {
+      return;
+    }
+    const asked = query.trim();
+    if (!open || asked === "") {
+      setFound(null);
+      return;
+    }
+    let live = true;
+    const timer = window.setTimeout(() => {
+      search(asked).then(
+        (options) => {
+          if (live) {
+            setFound({ query: asked, options });
+          }
+        },
+        () => {
+          if (live) {
+            setFound({ query: asked, options: [] });
+          }
+        },
+      );
+    }, SEARCH_WAIT);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [open, query, search]);
+
+  // What is typed is being asked for: the list holds the choices before it for a moment, but not theirs to show.
+  const asking = search !== undefined && query.trim() !== "" && found?.query !== query.trim();
+  // What the list shows: the search's answer for what is typed, or else the choices in hand narrowed by the text.
+  const shownRows = useMemo<Row[]>(
+    () => (search !== undefined && query.trim() !== "" ? (found?.options ?? []).map((option) => ({ option })) : shown),
+    [found, query, search, shown],
+  );
+
+  // The choice in hand reads out by its label: the one the caller passed, or the one picked from a search.
+  const inHand = all.find((option) => option.value === value);
+  const picked = inHand ?? (choice?.value === value ? choice : undefined);
   const close = () => {
     setOpen(false);
     setQuery("");
   };
 
   // Opening puts the highlight on the choice in hand, so that a list of hundreds opens where the app is; typing puts
-  // it on the first choice the search leaves.
+  // it on the first choice the search leaves, and the answer of a search of the game's own moves it there too.
   useEffect(() => {
     if (!open) {
       return;
     }
-    const inHand = query === "" ? shown.findIndex((row) => row.option.value === value) : -1;
-    const first = shown.findIndex((row) => !row.option.disabled);
-    const next = inHand >= 0 ? inHand : first;
+    const at = query === "" ? shownRows.findIndex((row) => row.option.value === value) : -1;
+    const first = shownRows.findIndex((row) => !row.option.disabled);
+    const next = at >= 0 ? at : first;
     setActive(next >= 0 ? next : 0);
-    // Only the opening of the list and the text of the search move the highlight: `shown` and `value` follow those.
-  }, [open, query]);
+    // Only those move the highlight: `shownRows` and `value` follow the opening and the text.
+  }, [open, query, shownRows]);
 
   useEffect(() => {
     if (open) {
@@ -239,6 +296,8 @@ function SearchField({
     if (option.disabled) {
       return;
     }
+    // The list forgets the choices of a search once it closes: its label is kept for the trigger.
+    setChoice(option);
     onChange(option.value);
     close();
   };
@@ -250,12 +309,12 @@ function SearchField({
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       // The arrows move through the choices, not the caret.
       event.preventDefault();
-      if (shown.length > 0) {
-        setActive((index) => reachable(shown, index, event.key === "ArrowDown" ? 1 : -1));
+      if (shownRows.length > 0) {
+        setActive((index) => reachable(shownRows, index, event.key === "ArrowDown" ? 1 : -1));
       }
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const row = shown[active];
+      const row = shownRows[active];
       if (row) {
         pick(row.option);
       }
@@ -311,9 +370,9 @@ function SearchField({
             role="combobox"
             aria-label={pickerText.search}
             aria-autocomplete="list"
-            aria-expanded={shown.length > 0}
+            aria-expanded={shownRows.length > 0}
             aria-controls={`${base}-list`}
-            aria-activedescendant={shown.length > 0 ? optionId(active) : undefined}
+            aria-activedescendant={shownRows.length > 0 ? optionId(active) : undefined}
             value={query}
             placeholder={pickerText.search}
             spellCheck={false}
@@ -329,14 +388,14 @@ function SearchField({
           role="listbox"
           aria-label={label ?? pickerText.search}
         >
-          {shown.length === 0 && (
+          {shownRows.length === 0 && !asking && (
             <li className="picker-empty" role="presentation">
               {pickerText.empty(query)}
             </li>
           )}
-          {shown.map((row, index) => (
+          {shownRows.map((row, index) => (
             <Fragment key={row.option.value}>
-              {row.group !== undefined && row.group !== shown[index - 1]?.group && (
+              {row.group !== undefined && row.group !== shownRows[index - 1]?.group && (
                 <li className="picker-group" role="presentation">
                   {row.group}
                 </li>

@@ -1,17 +1,16 @@
 // What editing draws: the inputs, which take the place of the values they change, the Edit button, and the bar under a
 // profile.
 
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { DateField } from "./DateField";
 import { valueText, type Pending } from "./editDraft";
 import { isoFromNumber, isStoredFiner } from "./editing";
-import { birthCityList } from "./fieldTables";
+import { birthCityList, searchCityList } from "./fieldTables";
 import { currencySymbol } from "./format";
-import { changesText, choiceLabel, editText, fieldLabel, profileText, valueChange } from "./labels";
-import { SelectField } from "./SelectField";
-import type { City } from "./types";
+import { changesText, choiceLabel, editText, fieldLabel, valueChange } from "./labels";
+import { SelectField, type SelectOption } from "./SelectField";
 import { useEditableField, useEditSession, type ProfileEditing, type Report } from "./useProfileEditing";
 
 /**
@@ -74,14 +73,13 @@ export function EditInput({ field, inFact = false }: { field: string; inFact?: b
     );
   }
 
-  // A city of birth is one of the thousands of cities the game knows, which the field table does not list: it is
-  // picked from the save's own (see `CityInput`).
+  // A city of birth is one of the tens of thousands of cities of the game's database, which the field table does not
+  // list: it is searched for there (see `CityInput`).
   if (field === "city_of_birth") {
     return (
       <CityInput
         field={field}
         text={text}
-        was={was}
         label={label}
         title={title}
         className={`edit-input${outline}`}
@@ -158,15 +156,17 @@ export function EditInput({ field, inFact = false }: { field: string; inFact?: b
   return control;
 }
 
+/** How many cities a search answers with: the picker shows the best ones, and a narrower search finds the rest. */
+const CITY_CHOICES = 50;
+
 /**
- * The city of birth of a player, picked from the cities the players of the save were born in (see `birthCityList`):
- * thousands of names, which `SelectField` opens as a search. The city he has is on offer first until the list has been
- * read; a player none of the game's players was born in, and one with no city at all, shows the city he has, or none.
+ * The city of birth of a player, picked from the cities of the game's database: tens of thousands of names, which
+ * `SelectField` opens as a search that the game answers (`search_cities`). No city at all (0) is one of the choices: it
+ * clears the city of birth. The city in hand is on offer until the box is typed in, named by the cities of the save.
  */
 function CityInput({
   field,
   text,
-  was,
   label,
   title,
   className,
@@ -177,8 +177,6 @@ function CityInput({
   field: string;
   /** What the input holds: the address of the city picked, or the one the game had. */
   text: string;
-  /** The value the game had, which names the city offered first while the list is not read yet. */
-  was: number;
   label: string;
   title: string;
   className: string;
@@ -186,26 +184,27 @@ function CityInput({
   disabled: boolean;
   onChange: (next: string) => void;
 }) {
-  const cities = useBirthCities();
-  const options = useMemo(() => cities.map((city) => ({ value: String(city.address), label: city.name })), [cities]);
-  // The city he has, whenever the list does not hold it: before it is read, and for one the save's players were not
-  // born in. None (0) is a value of its own, and not one the game writes: it is shown, not picked.
-  const current = useMemo(
-    () =>
-      was === 0
-        ? { value: "0", label: profileText.none, disabled: true }
-        : { value: String(was), label: choiceLabel("city_of_birth", was) },
-    [was],
-  );
-  const choices = useMemo(
-    () => (options.some((option) => option.value === current.value) ? options : [current, ...options]),
-    [options, current],
-  );
+  const names = useBirthCityNames();
+  const held = Number(text.trim());
+  // The choices before the box is typed in: none (0), and the city in hand. The rest are the game's, searched for.
+  const choices = useMemo<SelectOption[]>(() => {
+    const none = { value: "0", label: editText.none };
+    if (text.trim() === "" || !Number.isInteger(held) || held === 0) {
+      return [none];
+    }
+    return [none, { value: String(held), label: names.get(held) ?? choiceLabel("city_of_birth", held) }];
+  }, [held, names, text]);
+  const search = useCallback(async (query: string) => {
+    const page = await searchCityList(query, CITY_CHOICES);
+    return page.cities.map((city) => ({ value: String(city.address), label: city.name }));
+  }, []);
   return (
     <SelectField
       className={className}
       value={text}
       options={choices}
+      search={search}
+      searchable
       onChange={onChange}
       label={label}
       title={title || undefined}
@@ -216,16 +215,19 @@ function CityInput({
   );
 }
 
-/** The cities a city of birth can be set to, once a connection; none until they have been read. */
-function useBirthCities(): City[] {
-  const [cities, setCities] = useState<City[]>([]);
+/**
+ * The names of the cities the players of the save were born in, by address: what names the city in hand before a search
+ * does, read once a connection.
+ */
+function useBirthCityNames(): Map<number, string> {
+  const [names, setNames] = useState<Map<number, string>>(() => new Map());
   useEffect(() => {
     let live = true;
-    // A read that fails leaves the picker with the city he has: the profile says nothing of the list either way.
+    // A read that fails leaves the city in hand with the name the picks gave it: the profile says nothing either way.
     birthCityList().then(
       (list) => {
         if (live) {
-          setCities(list);
+          setNames(new Map(list.map((city) => [city.address, city.name])));
         }
       },
       () => {},
@@ -234,7 +236,7 @@ function useBirthCities(): City[] {
       live = false;
     };
   }, []);
-  return cities;
+  return names;
 }
 
 /**

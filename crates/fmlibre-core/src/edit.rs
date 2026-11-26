@@ -460,13 +460,11 @@ fn player_fields(layout: &Layout) -> Vec<Field> {
         field("jadedness", p.jadedness, Kind::I16, -500..=1_000).plausible(-500..=i64::from(i16::MAX)),
         field("morale", p.morale, Kind::U8, 1..=20),
     ];
-    // The city he was born in, set to one people of the save were born in (see `Session::birth_cities`). Many players
-    // of the game's database have none, and keep none: a city only takes the place of another.
-    out.extend(
-        p.city_of_birth.map(|offset| {
-            field("city_of_birth", offset, Kind::Pointer, POINTERS).plausible(0..=*POINTERS.end()).single()
-        }),
-    );
+    // The city he was born in, one of the cities of the game's database (see `Session::search_cities`). Many players
+    // of that database have none, and keep none, so 0 is a value it takes: it clears the city of birth.
+    out.extend(p.city_of_birth.map(|offset| {
+        field("city_of_birth", offset, Kind::Pointer, 0..=*POINTERS.end()).plausible(0..=*POINTERS.end()).single()
+    }));
     out.extend(crate::ATTRIBUTE_GROUPS.iter().flat_map(|(_, keys)| keys.iter()).filter_map(|key| {
         let offset = *p.attributes.get(*key)?;
         Some(field(&format!("attribute.{key}"), offset, Kind::U8, 1..=100).plausible(0..=100).attribute())
@@ -1053,7 +1051,9 @@ impl Session {
         if old == value {
             return Ok(change);
         }
-        if field.kind == Kind::Pointer && !self.same_class(old, value)? {
+        // A pointer takes the place of the object it pointed at, of the class of that object, unless it is cleared: 0
+        // points at no object, and has no class to be the class of.
+        if field.kind == Kind::Pointer && value != 0 && !self.same_class(old, value)? {
             return Err(EditError::Unsupported { field: field.key.clone(), reason: OTHER_CLASS });
         }
         // A stadium seats no more than it holds. A seating above its capacity, or a capacity below its seating, would
@@ -1485,9 +1485,11 @@ mod tests {
                 + transfer
         );
         if layout.player.city_of_birth.is_some() {
-            // A city only takes the place of another: a player without one (0) reads as plausible, and is left alone.
+            // A city is one of the game's database, and a player may have none: 0 reads as plausible, and is written
+            // to clear the city of birth. The editor offers 0 as the least value it takes (see `CityInput`).
             let city = key(&players, "city_of_birth");
-            assert!(city.kind == Kind::Pointer && !city.mass && city.is_plausible(0) && !city.takes(0));
+            assert!(city.kind == Kind::Pointer && !city.mass && city.is_plausible(0) && city.min == 0);
+            assert!(city.takes(0) && !city.takes(i64::MAX));
         }
         if layout.loan.is_some() {
             let loan = key(&players, LOAN_EXPIRES);

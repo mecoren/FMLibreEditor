@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { call, inTauri } from "./api";
 import type {
   City,
+  CityPage,
   ExportReport,
   Opportunities,
   OpportunityRequest,
@@ -47,3 +48,9 @@ export const youthIntakes = (club: number | null) => call<YouthIntakes>("youth_i
 
 /** The cities the players of the save were born in, by name: what a city of birth can be set to. */
 export const birthCities = () => call<City[]>("birth_cities");
+
+/**
+ * The cities of the game's database whose name holds every word of `query`, accents and case ignored, by name: at most
+ * `limit` of them, and whether more match.
+ */
+export const searchCities = (query: string, limit: number) => call<CityPage>("search_cities", { query, limit });
