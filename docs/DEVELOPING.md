@@ -358,6 +358,13 @@ dated on or after it no longer count. Nothing is recorded without a human manage
 where the checks of the players' values or of their attributes fail. Deleting the file starts the
 records afresh.
 
+The members of staff are recorded the same way, in `timeline\staff-<storefront>-<UIDs of the human
+managers>.jsonl.gz`, a file of their own: their UIDs are another id space than the players', and
+their attributes are their own 21 (current and potential ability, no transfer value). The same
+weekly record, the same whole-then-changed lines, and the check of the staff's own values
+(`Check::Staff`) instead of the players'. `staff_progress` reads it for the Development tab of a
+staff profile (see `app/src/StaffProgress.tsx`).
+
 The Growth tab's **Development** view reads the same records without reading the game again:
 `Timeline::earlier_all` marks every player's ability at the oldest record within the period asked
 for, and `development_movers` joins the marks with the lists, applies the filters, sorts and pages

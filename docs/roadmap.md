@@ -110,7 +110,9 @@ before trusting them.
   a later one of a few hundred bytes where one player changed); not yet over weeks played in the game, nor on Steam
   or macOS. The Growth tab's **Development** view answers who gained the most across the whole game: every player the
   records hold, compared with the oldest record within a period, filtered by age, position, club and free agents,
-  sorted and paged in Rust (`development_movers`, `DevelopmentBoard.tsx`). A member of staff's development is not done.
+  sorted and paged in Rust (`development_movers`, `DevelopmentBoard.tsx`). A member of staff has a record of his own, in
+  a file apart (`staff_progress`, `StaffProgress.tsx`), and the same Development tab in his profile; not yet checked in
+  a running game.
 - [ ] Edit packages: the changes of the history written to a file, and read into another save of the same database,
   with a preview as a mass edit has (people found by UID and birth date, nations and cities by name), applied as one
   batch.

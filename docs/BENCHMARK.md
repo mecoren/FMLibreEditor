@@ -59,7 +59,7 @@ patching, data-driven build profiles, and an interface that reads like FM.
 | Shortlists / favorites with notes | ● | ◐ | ● | ○ | ◐ (favorites only) |
 | Development history of a player | ◐ (stats and rankings) | ○ | ◐ (current ratings) | ○ | ● (Development tab) |
 | **Development across the whole career** | ○ | ○ | ○ | ○ | **○ → ● (this change)** |
-| Staff development over time | ○ | ○ | ○ | ○ | ○ |
+| Staff development over time | ○ | ○ | ○ | ○ | ● (Development tab) |
 | Natural-language search / AI assistance | ● | ○ | ○ | ○ | ○ |
 | Human-manager, nation, competition and award editing | ● | ● | ○ | ◐ | ◐ (national reputation; squad rules and prize money) |
 | Work permits, promises, appearance | ● | ● | ◐ | ○ | ◐ (no-work-permit relation only; appearance not read) |
@@ -90,10 +90,11 @@ Ranked by user value against the references, fit with this repository's architec
    how they got there; for a scout, the climb is how you find the youngster before his price does.
    The roadmap names this gap explicitly. It needs no new memory research and no writes, so it is
    the lowest-risk high-value item. **Implemented in this change.**
-2. **P1 — Staff have no development record.** The same weekly record could carry staff CA, PA and
-   attributes, and a staff profile could have the same Development tab players have. It requires a
-   second timeline namespace (staff and player UIDs are separate id spaces) and a record-format
-   version, so it is a larger, separate change. High value for coaches and scouts.
+2. **P1 — Staff development record.** The same weekly record now carries staff CA, PA and
+   attributes, and a staff profile has the same Development tab players have. It needed a second
+   timeline namespace (staff and player UIDs are separate id spaces) and a file of its own; the
+   record format was already versioned per line. **Implemented in this change.** High value for
+   coaches and scouts.
 3. **P1 — Shortlists have no notes or tags.** Favorites are a single boolean. An editor/scout
    usually wants "loan target", "sell", "wonderkid, watch" and a free-text note per player, kept
    with the save. The storage already exists (`frozen.json`-style per-save data); the work is a
