@@ -283,7 +283,7 @@ behind the launcher; another tool's launcher among them is started in turn.
 | `profiles/` | Object layouts per edition and addresses per game build |
 | `app/` | Tauri 2 desktop app (React + TypeScript) |
 | `tools/smoke` | Smoke tests that drive the built app against a running game |
-| `docs/` | Install guide, roadmap and reverse-engineering notes (`recon/`) |
+| `docs/` | Install guide, roadmap, benchmark notes (`BENCHMARK.md`) and reverse-engineering notes (`recon/`) |
 | `docs/design/` | The interface's design system (`DESIGN.md`) and product notes (`PRODUCT.md`) |
 
 ## Building
@@ -357,6 +357,12 @@ record's means the game has gone back to an older save: that record is whole aga
 dated on or after it no longer count. Nothing is recorded without a human manager in the save, or
 where the checks of the players' values or of their attributes fail. Deleting the file starts the
 records afresh.
+
+The Growth tab's **Development** view reads the same records without reading the game again:
+`Timeline::earlier_all` marks every player's ability at the oldest record within the period asked
+for, and `development_movers` joins the marks with the lists, applies the filters, sorts and pages
+them in Rust (see `app/src/DevelopmentBoard.tsx`). A player without a record before the game's date,
+or one no longer in the lists, is left out; an unknown record is never taken for today.
 
 The same file as the freezes (`frozen.json`) keeps the names the editor gave stadiums. The game keeps no stadium names in
 its saves and gives each stadium the name in its database whenever it loads one, so the app

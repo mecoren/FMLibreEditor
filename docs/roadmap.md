@@ -108,7 +108,9 @@ before trusting them.
   page: the records show where the values they are about already are. Checked on Game Pass 0.9.2524.0 with the
   `progress` smoke test, whose second record is one it dates back itself (50,417 players: a first record of 3.4 MB,
   a later one of a few hundred bytes where one player changed); not yet over weeks played in the game, nor on Steam
-  or macOS. A member of staff's development, and a view of who gained the most across the whole game, are not done.
+  or macOS. The Growth tab's **Development** view answers who gained the most across the whole game: every player the
+  records hold, compared with the oldest record within a period, filtered by age, position, club and free agents,
+  sorted and paged in Rust (`development_movers`, `DevelopmentBoard.tsx`). A member of staff's development is not done.
 - [ ] Edit packages: the changes of the history written to a file, and read into another save of the same database,
   with a preview as a mass edit has (people found by UID and birth date, nations and cities by name), applied as one
   batch.

@@ -59,7 +59,9 @@ signed: [Code signing policy](#code-signing-policy).
 - See how a player develops: the app notes every player's abilities, value and attributes about
   once a week of the game's time, whenever it reads the game, and a profile's **Development** tab
   draws them over time and lists the attributes that changed. A note under his abilities, arrows
-  beside the attributes and a club's squad say who gained and who lost over the last year.
+  beside the attributes and a club's squad say who gained and who lost over the last year. The
+  Growth tab's **Development** view ranks everyone the records hold over a period, by gain or loss,
+  with age, position, club and free-agent filters.
 - Find anyone from anywhere: **Ctrl+K** (**⌘K** on macOS) opens one search over players, staff,
   clubs and the app's commands. The tabs (Ctrl+1 to 7), the list's search (Ctrl+F), Edit
   (Ctrl+E), Apply (Ctrl+S) and Reload data (Ctrl+R) have shortcuts too, with ⌘ on macOS.
