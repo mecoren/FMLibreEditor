@@ -178,7 +178,7 @@ function ClubTabs({ tab, base, locked, onSelect }: ClubTabsProps) {
     <Tabs value={tab} onValueChange={(value) => onSelect(readTab(value))} className="contents">
       <TabsList
         aria-label={text.tabsLabel}
-        className="mx-4 mt-3 h-9 w-fit shrink-0 justify-center rounded-lg bg-muted p-[3px] text-muted-foreground"
+        className="profile-tabs mx-4 mt-3 h-9 w-fit shrink-0 justify-center rounded-lg bg-muted p-[3px] text-muted-foreground"
       >
         {TABS.map((id) => {
           const unavailable = locked && LOCKED_WHILE_EDITED.includes(id);

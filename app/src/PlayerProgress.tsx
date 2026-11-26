@@ -280,7 +280,7 @@ const DOTS_UP_TO = 40;
  * little past the least and the most, so that a line that does not move sits in the middle. Under it, each line's
  * name with its first and last value, which is also what a screen reader is told.
  */
-function LineChart({ title, dates, lines, shown, whole, most: ceiling = Infinity }: LineChartProps) {
+export function LineChart({ title, dates, lines, shown, whole, most: ceiling = Infinity }: LineChartProps) {
   const numbers = lines.flatMap((line) => line.values.filter((value): value is number => value !== null));
   if (numbers.length === 0 || dates.length < 2) {
     return null;

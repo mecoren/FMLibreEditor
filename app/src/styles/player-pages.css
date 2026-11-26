@@ -10,7 +10,8 @@
 }
 
 /* The pages keep to one line in a panel too narrow for them, and scroll sideways rather than wrap onto two. */
-.player-tabs {
+.player-tabs,
+.staff-tabs {
   max-width: calc(100% - 32px);
   overflow-x: auto;
 }

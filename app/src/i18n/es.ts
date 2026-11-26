@@ -3374,6 +3374,13 @@ export const es: Strings = {
       "La aplicación guarda registros en las partidas en las que controlas a un entrenador y en las versiones del juego cuyos datos superan sus comprobaciones.",
   },
 
+  /** El desarrollo de un miembro del cuerpo técnico: su pestaña Desarrollo y la nota bajo sus habilidades. */
+  staffProgress: {
+    tabsLabel: "Secciones del perfil del miembro del cuerpo técnico",
+    emptyText:
+      "La aplicación anota las habilidades y los atributos de cada miembro del cuerpo técnico más o menos una vez por semana del juego, cada vez que lee los datos del juego. Sigue jugando, vuelve a leer los datos y aquí verás cómo progresan.",
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "Buscar",

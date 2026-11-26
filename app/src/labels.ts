@@ -335,6 +335,9 @@ export const meText = strings.me;
 /** A player's development: the Development tab of his profile, the note under his abilities, a squad's changes. */
 export const progressText = strings.progress;
 
+/** A member of staff's development: the Development tab of his profile and the note under his abilities. */
+export const staffProgressText = strings.staffProgress;
+
 /** The command palette and the keyboard shortcuts (see `CommandPalette` and `shortcuts.ts`). */
 export const paletteText = strings.palette;
 

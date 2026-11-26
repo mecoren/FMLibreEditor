@@ -3392,6 +3392,13 @@ export const it: Strings = {
       "L'app tiene le registrazioni per un salvataggio in cui controlli un allenatore, su una versione del gioco i cui dati superano i suoi controlli.",
   },
 
+  /** La crescita di un membro dello staff: la scheda Sviluppo del suo profilo e la nota sotto le sue capacità. */
+  staffProgress: {
+    tabsLabel: "Sezioni del profilo del membro dello staff",
+    emptyText:
+      "L'app annota le capacità e gli attributi di ogni membro dello staff circa una volta alla settimana del gioco, ogni volta che legge i dati del gioco. Continua a giocare, rileggi i dati e qui comparirà la loro crescita.",
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "Cerca",

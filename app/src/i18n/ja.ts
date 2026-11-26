@@ -3244,6 +3244,13 @@ export const ja: Strings = {
       "アプリが記録を残すのは、あなたが操作する監督がいるセーブで、データがアプリのチェックに通るゲームバージョンの場合です。",
   },
 
+  /** スタッフの成長：スタッフプロフィールの「育成」タブと、能力の下の変化の注記。 */
+  staffProgress: {
+    tabsLabel: "スタッフプロフィールのセクション",
+    emptyText:
+      "アプリはゲームデータを読み込むたびに、ゲーム内時間でおよそ週に1回、全スタッフの能力と属性を記録します。ゲームを進めてデータを読み直すと、ここに成長が表示されます。",
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "検索",

@@ -3222,6 +3222,13 @@ export const id: Strings = {
       "Aplikasi menyimpan catatan untuk simpanan yang memiliki manajer Anda, pada versi permainan yang datanya lolos pemeriksaan aplikasi.",
   },
 
+  /** Perkembangan anggota staf: tab Perkembangan profilnya dan catatan di bawah kemampuannya. */
+  staffProgress: {
+    tabsLabel: "Bagian profil anggota staf",
+    emptyText:
+      "Aplikasi mencatat kemampuan dan atribut setiap anggota staf kira-kira sekali seminggu waktu permainan, setiap kali membaca data permainan. Lanjutkan bermain, baca ulang datanya, dan perkembangan mereka akan tampil di sini.",
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "Cari",

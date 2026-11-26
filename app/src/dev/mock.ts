@@ -82,6 +82,7 @@ import type {
   StaffFilter,
   StaffOrder,
   StaffPage,
+  StaffProgress,
   StaffSummary,
   EditField,
   Entity,
@@ -4766,6 +4767,43 @@ function playerProgress(player: PlayerSummary): PlayerProgress {
   return { dates, series, recording: RECORDS !== "off" };
 }
 
+/**
+ * How a fixture member of staff developed: the younger rose, the older fell, and a few attributes went with them. The
+ * last point is what they are now, so the profile and the records agree.
+ */
+function staffProgress(member: StaffSummary): StaffProgress {
+  if (gameDate === null) {
+    return { dates: [], series: {}, recording: false };
+  }
+  const now = staffDetails(member);
+  const next = random(member.uid + 91);
+  const count = RECORDS !== "kept" ? 0 : 14;
+  const dates = Array.from({ length: count }, (_, at) => addDays(GAME_DATE, -7 - 28 * (count - 1 - at)));
+  dates.push(GAME_DATE);
+  const age = member.age ?? 45;
+  const perRecord = age < 40 ? 0.8 : age > 60 ? -0.6 : 0.05;
+  // Walked back from what they are now: the value on each date, the last being today's.
+  const back = (today: number, step: number, least: number, most: number) =>
+    dates.map((_, at) => Math.max(least, Math.min(most, Math.round(today - step * (count - at)))));
+  const ability = back(now.currentAbility, perRecord, 1, 200);
+  const series: StaffProgress["series"] = {
+    current_ability: ability,
+    potential_ability: dates.map(() => now.potentialAbility),
+  };
+  for (const key of STAFF_ATTRIBUTE_ORDER) {
+    const today = now.attributes[key]?.value;
+    if (today === undefined) {
+      continue;
+    }
+    // One attribute in five moved, by one, at one of the records.
+    const moved = next() < 0.2 && count > 0;
+    const at = Math.floor(next() * count);
+    const before = Math.max(1, Math.min(20, today - Math.sign(perRecord)));
+    series[key] = dates.map((_, index) => (moved && index <= at ? before : today));
+  }
+  return { dates, series, recording: RECORDS !== "off" };
+}
+
 /** What the current ability of each of the players `uids` was at the oldest record of the last year. */
 function squadProgress(uids: number[]): EarlierAbility[] {
   const day = (date: FmDate) => Date.UTC(date.year, date.month - 1, date.day) / 86_400_000;
@@ -5141,6 +5179,14 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         throw notFound("player", uid);
       }
       return playerProgress(player) as T;
+    }
+    case "staff_progress": {
+      const uid = Number(args?.uid);
+      const member = staff.find((s) => s.uid === uid);
+      if (!member) {
+        throw notFound("staff", uid);
+      }
+      return staffProgress(member) as T;
     }
     case "squad_progress":
       return squadProgress((args?.uids as number[] | undefined) ?? []) as T;

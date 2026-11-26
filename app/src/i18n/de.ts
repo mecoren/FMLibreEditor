@@ -3465,6 +3465,13 @@ export const de: Strings = {
       "Die App zeichnet bei Spielständen auf, in denen Sie einen Trainer steuern, und bei Spielversionen, deren Daten ihre Prüfungen bestehen.",
   },
 
+  /** Die Entwicklung eines Mitarbeiters: die Entwicklung-Seite seines Profils und der Hinweis unter seinen Fähigkeiten. */
+  staffProgress: {
+    tabsLabel: "Abschnitte des Profils des Mitarbeiters",
+    emptyText:
+      "Die App hält etwa einmal pro Woche der Spielzeit die Fähigkeiten und Attribute jedes Mitarbeiters fest, immer wenn sie die Spieldaten liest. Spielen Sie weiter und lesen Sie die Daten erneut: Dann zeigt sich hier, wie sie sich entwickeln.",
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "Suchen",

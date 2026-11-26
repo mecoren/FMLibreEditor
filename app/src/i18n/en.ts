@@ -3933,6 +3933,19 @@ export const en = {
   },
 
   /**
+   * A member of staff's development, from the records the app keeps of a career (`StaffProgress`): the Development
+   * tab of his profile and the note under his abilities. The rest of the text is the player's `progress` block, whose
+   * wording fits both.
+   */
+  staffProgress: {
+    /** The name of the profile's tabs. */
+    tabsLabel: "Sections of the member of staff's profile",
+    /** With no record before today's: how the records come about. */
+    emptyText:
+      "The app notes every member of staff's abilities and attributes about once a week of the game's time, whenever it reads the game's data. Play on, read the data again, and how they develop shows here.",
+  },
+
+  /**
    * The command palette (`CommandPalette`): one box that finds players, staff, clubs and the app's commands. The
    * keyboard shortcuts (`shortcuts.ts`) take their key names from here.
    */

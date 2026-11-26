@@ -3299,6 +3299,13 @@ export const tr: Strings = {
       "Uygulama gelişim kaydını, sizin yönettiğiniz bir menajerin bulunduğu kariyerlerde ve verileri denetimlerinden geçen oyun sürümlerinde tutar.",
   },
 
+  /** Bir personelin gelişimi: profilinin Gelişim sekmesi ve yeteneklerinin altındaki not. */
+  staffProgress: {
+    tabsLabel: "Personel profilinin bölümleri",
+    emptyText:
+      "Uygulama, oyun verilerini her okuduğunda oyun zamanıyla yaklaşık haftada bir her personelin yeteneklerini ve özelliklerini kaydeder. Oyunda ilerleyip verileri yeniden okuyun; gelişimleri burada görünür.",
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "Ara",

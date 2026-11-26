@@ -3488,6 +3488,13 @@ export const fr: Strings = {
       "L'application tient des relevés pour une sauvegarde où vous dirigez un entraîneur, sur une version du jeu dont les données passent ses contrôles.",
   },
 
+  /** La progression d'un membre du personnel : son onglet Développement et la note sous ses capacités. */
+  staffProgress: {
+    tabsLabel: "Sections du profil du membre du personnel",
+    emptyText:
+      "L'application note les capacités et les attributs de chaque membre du personnel environ une fois par semaine du jeu, chaque fois qu'elle lit les données du jeu. Continuez à jouer, relisez les données, et leur progression s'affichera ici.",
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "Rechercher",

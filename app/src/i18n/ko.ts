@@ -3289,6 +3289,13 @@ export const ko: Strings = {
       "앱은 직접 조종하는 감독이 있는 저장 파일에서, 데이터가 앱의 검사를 통과하는 게임 버전일 때 기록을 남깁니다.",
   },
 
+  /** 스태프의 성장: 스태프 프로필의 성장 탭과 능력 아래의 변화 표시. */
+  staffProgress: {
+    tabsLabel: "스태프 프로필 섹션",
+    emptyText:
+      "앱은 게임 데이터를 읽을 때마다 게임 시간으로 약 일주일에 한 번 모든 스태프의 능력과 속성을 기록합니다. 게임을 진행하고 데이터를 다시 읽으면 여기에 성장이 표시됩니다.",
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "검색",

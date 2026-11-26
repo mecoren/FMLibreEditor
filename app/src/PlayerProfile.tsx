@@ -332,7 +332,7 @@ function PlayerTabs({ tab, base, locked, onSelect }: PlayerTabsProps) {
     <Tabs value={tab} onValueChange={(value) => onSelect(readTab(value))} className="contents">
       <TabsList
         aria-label={playerPagesText.tabsLabel}
-        className="player-tabs mx-4 mt-3 h-9 w-fit shrink-0 justify-center rounded-lg bg-muted p-[3px] text-muted-foreground"
+        className="profile-tabs player-tabs mx-4 mt-3 h-9 w-fit shrink-0 justify-center rounded-lg bg-muted p-[3px] text-muted-foreground"
       >
         {PAGES.map((id) => {
           const unavailable = locked && id !== "overview";

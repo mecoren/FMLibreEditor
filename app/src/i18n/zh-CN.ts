@@ -3632,6 +3632,13 @@ export const zhCN: Strings = {
       "只有存档里有你操控的主教练，并且游戏版本的数据通过了应用的检查时，应用才会保存记录。",
   },
 
+  /** 员工成长：员工档案的「成长」页，以及能力下方的变化提示。其余文案复用 progress。 */
+  staffProgress: {
+    tabsLabel: "员工档案的分区",
+    emptyText:
+      "应用大约每过一个游戏周记录一次所有员工的当前能力、潜力和属性，每次读取游戏数据时进行。继续游戏并再次读取数据后，他们的成长会显示在这里。",
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "搜索",
