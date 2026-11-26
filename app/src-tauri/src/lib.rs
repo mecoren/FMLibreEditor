@@ -26,7 +26,7 @@ use fmlibre_core::{
     SponsorshipUnavailable, SquadMember, SquadReport, SquadRule, StadiumName, StadiumRename, StaffChange, StaffDetails,
     StaffFilter, StaffIndex, StaffOrder, StaffPlan, StaffSummary, StandingsError, TacticsSet, Target, TemplatePreset,
     TemplateProfile, TemplateQuery, Tie, TieTarget, Timeline, ability_cap, competition_prizes, diagnostics_report,
-    find_game, nations, sort_players, sort_staff, span_days, timeline_values, wanted_ca,
+    find_game, fold, nations, sort_players, sort_staff, span_days, timeline_values, wanted_ca,
 };
 use fmlibre_mem::{Process, find_processes, is_current_process_elevated, list_modules};
 use serde::{Deserialize, Serialize};
@@ -4543,6 +4543,192 @@ fn squad_progress(state: State<'_, AppState>, uids: Vec<u32>) -> Result<Vec<Earl
     })
 }
 
+/// Which way a player moved on the development leaderboard.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum ChangeDirection {
+    #[default]
+    Up,
+    Down,
+}
+
+/// The columns the development leaderboard sorts by.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum MoverSort {
+    #[default]
+    Change,
+    Name,
+    Club,
+    Age,
+    CurrentAbility,
+    PotentialAbility,
+    Value,
+}
+
+/// What the development leaderboard asks for: a period, what moved, and the player filters the player list has.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct MoverQuery {
+    /// How far back to compare, in game days; none reaches back to each player's first record.
+    days: Option<i64>,
+    direction: ChangeDirection,
+    /// The least change, in ability points.
+    min_change: i32,
+    min_age: Option<u16>,
+    max_age: Option<u16>,
+    /// A position key (see `fmlibre_core::POSITIONS`), matched where he is rated 15 or more there.
+    position: Option<String>,
+    /// Part of the club's name, accents and case ignored.
+    club: Option<String>,
+    free_agents: bool,
+    order: MoverSort,
+    ascending: bool,
+    limit: usize,
+    offset: usize,
+}
+
+/// One player on the development leaderboard: what he is now, and what he was when the period starts.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DevelopmentMover {
+    uid: u32,
+    name: String,
+    age: Option<u16>,
+    nation: Option<String>,
+    club: Option<String>,
+    club_uid: Option<u32>,
+    positions: Vec<&'static str>,
+    current_ability: u16,
+    potential_ability: i16,
+    /// His current ability at the record the period starts from.
+    previous_ability: i32,
+    /// Now less then, in ability points.
+    change: i32,
+    /// The value the game holds, where the layout places it.
+    transfer_value: Option<i32>,
+    /// The record `previous_ability` was read at.
+    since: FmDate,
+}
+
+/// The development leaderboard as one page of it, and what the whole career holds.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DevelopmentMovers {
+    rows: Vec<DevelopmentMover>,
+    /// How many players match, before the page is cut out.
+    total: usize,
+    /// The oldest record compared against, where any player matches.
+    since: Option<FmDate>,
+    /// Whether the app keeps records of this career: not without a data folder, a manager of the user's in the save,
+    /// or the checks of the players' values.
+    recording: bool,
+}
+
+/// The development leaderboard: every player the records hold, compared with the oldest record within the period
+/// asked for (`Timeline::earlier_all`), then the players whose ability moved the way `query` asks, filtered, sorted
+/// and paged in Rust. Reads no memory: what a player is now is what the lists have of him.
+#[tauri::command]
+fn development_movers(state: State<'_, AppState>, query: Option<MoverQuery>) -> Result<DevelopmentMovers, Failure> {
+    let guard = state.0.lock()?;
+    let connection = guard.as_ref().ok_or_else(not_connected)?;
+    let query = query.unwrap_or_default();
+    let recording = connection.records_players();
+    let Some(today) = connection.session.game_date() else {
+        return Ok(DevelopmentMovers { rows: Vec::new(), total: 0, since: None, recording });
+    };
+    let (rows, since) =
+        movers_from(connection.records.timeline.earlier_all(today, query.days), &connection.players, &query);
+    let total = rows.len();
+    let limit = query.limit.clamp(1, 200);
+    let rows = rows.into_iter().skip(query.offset).take(limit).collect();
+    Ok(DevelopmentMovers { rows, total, since, recording })
+}
+
+/// The marks joined with the players the lists hold, the filters and the direction applied, and the rows sorted
+/// (see [`sort_movers`]): the career's players as the leaderboard's rows, and the oldest record compared against.
+fn movers_from(
+    marks: impl IntoIterator<Item = Earlier>,
+    players: &PlayerIndex,
+    query: &MoverQuery,
+) -> (Vec<DevelopmentMover>, Option<FmDate>) {
+    let filter = PlayerFilter {
+        position: query.position.clone(),
+        min_age: query.min_age,
+        max_age: query.max_age,
+        club: query.club.clone(),
+        free_agents: query.free_agents,
+        ..PlayerFilter::default()
+    };
+    let least = query.min_change.max(1);
+    let mut since: Option<FmDate> = None;
+    let mut rows = Vec::new();
+    for mark in marks {
+        let Some(player) = players.get(mark.uid) else {
+            continue;
+        };
+        let change = i32::from(player.current_ability) - mark.current_ability;
+        let moved = match query.direction {
+            ChangeDirection::Up => change >= least,
+            ChangeDirection::Down => change <= -least,
+        };
+        if !moved || !filter.matches(player) {
+            continue;
+        }
+        since = Some(since.map_or(mark.date, |date| date.min(mark.date)));
+        rows.push(DevelopmentMover {
+            uid: player.uid,
+            name: player.name.clone(),
+            age: player.age,
+            nation: player.nation.clone(),
+            club: player.club.clone(),
+            club_uid: player.club_uid,
+            positions: player.positions.clone(),
+            current_ability: player.current_ability,
+            potential_ability: player.potential_ability,
+            previous_ability: mark.current_ability,
+            change,
+            transfer_value: player.transfer_value,
+            since: mark.date,
+        });
+    }
+    sort_movers(&mut rows, query.order, query.ascending);
+    (rows, since)
+}
+
+/// Sorts the leaderboard by `order`; what the game does not give goes last either way, and equal players are by name.
+fn sort_movers(rows: &mut Vec<DevelopmentMover>, order: MoverSort, ascending: bool) {
+    /// What a row is compared by. Text is folded once, rather than on every comparison.
+    #[derive(PartialEq, Eq, PartialOrd, Ord)]
+    enum Key {
+        Number(i64),
+        Text(String),
+    }
+
+    let key = |row: &DevelopmentMover| -> Option<Key> {
+        match order {
+            MoverSort::Change => Some(Key::Number(i64::from(row.change))),
+            MoverSort::Name => Some(Key::Text(fold(&row.name))),
+            MoverSort::Club => row.club.as_deref().map(|club| Key::Text(fold(club))),
+            MoverSort::Age => row.age.map(|age| Key::Number(i64::from(age))),
+            MoverSort::CurrentAbility => Some(Key::Number(i64::from(row.current_ability))),
+            MoverSort::PotentialAbility => Some(Key::Number(i64::from(row.potential_ability))),
+            MoverSort::Value => row.transfer_value.map(|value| Key::Number(i64::from(value))),
+        }
+    };
+    let mut keyed: Vec<(Option<Key>, String, DevelopmentMover)> =
+        rows.drain(..).map(|row| (key(&row), fold(&row.name), row)).collect();
+    keyed.sort_by(|(a, name_a, _), (b, name_b, _)| {
+        let by = match (a, b) {
+            (Some(a), Some(b)) if ascending => a.cmp(b),
+            (Some(a), Some(b)) => b.cmp(a),
+            _ => b.is_some().cmp(&a.is_some()),
+        };
+        by.then_with(|| name_a.cmp(name_b))
+    });
+    rows.extend(keyed.into_iter().map(|(_, _, row)| row));
+}
+
 /// The full profile of the member of staff with `uid`. Only reads memory.
 #[tauri::command]
 fn staff_details(state: State<'_, AppState>, uid: u32) -> Result<StaffDetails, Failure> {
@@ -6611,6 +6797,7 @@ pub fn run() {
             player_details,
             player_progress,
             squad_progress,
+            development_movers,
             staff_details,
             club_details,
             list_nations,
@@ -7026,6 +7213,124 @@ mod tests {
         assert_eq!(moved.moved.as_ref().and_then(|clubs| clubs.to.as_deref()), Some("Juventus"));
         assert_eq!(moved.stored, Some(StoredKey { session: "second".to_owned(), id: 1 }));
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// A player as the lists hold him, with the fields the leaderboard tests do not care about left empty.
+    fn board_player(uid: u32, name: &str, age: Option<u16>, club: Option<&str>, current_ability: u16) -> PlayerSummary {
+        PlayerSummary {
+            uid,
+            name: name.to_owned(),
+            full_name: None,
+            date_of_birth: None,
+            age,
+            nation: None,
+            nation_uid: None,
+            nation_address: 0,
+            club: club.map(str::to_owned),
+            club_uid: None,
+            positions: Vec::new(),
+            contract_expires: None,
+            current_ability,
+            potential_ability: 200,
+            position_ratings: [0; 15],
+            attributes: Vec::new(),
+            transfer_listed: false,
+            loan_listed: false,
+            transfer_value: None,
+            woman: None,
+            address: 0,
+            shift: 0,
+        }
+    }
+
+    #[test]
+    fn the_leaderboard_joins_the_marks_filters_and_keeps_the_direction() {
+        let players = PlayerIndex::new(vec![
+            board_player(1, "Ada", Some(24), Some("Arsenal"), 110),
+            board_player(2, "Bob", Some(31), None, 92),
+            board_player(3, "Cid", Some(19), Some("Arsenal"), 100),
+        ]);
+        let july = FmDate { year: 2026, month: 7, day: 1 };
+        let june = FmDate { year: 2026, month: 6, day: 1 };
+        let marks = [
+            Earlier { uid: 1, date: july, current_ability: 100 },
+            Earlier { uid: 2, date: june, current_ability: 100 },
+            Earlier { uid: 3, date: july, current_ability: 100 },
+            // A player the lists no longer hold.
+            Earlier { uid: 9, date: june, current_ability: 50 },
+        ];
+        let up = MoverQuery { min_change: 1, order: MoverSort::Change, ..MoverQuery::default() };
+        let (rows, since) = movers_from(marks, &players, &up);
+        assert_eq!(rows.iter().map(|row| row.name.as_str()).collect::<Vec<_>>(), ["Ada"]);
+        assert_eq!((rows[0].change, rows[0].previous_ability), (10, 100));
+        assert_eq!(since, Some(july));
+
+        // What fell, from the oldest record compared against, and only where the club and age filters keep it.
+        let down = MoverQuery {
+            direction: ChangeDirection::Down,
+            min_change: 0,
+            order: MoverSort::Name,
+            ascending: true,
+            ..MoverQuery::default()
+        };
+        let (rows, since) = movers_from(marks, &players, &down);
+        assert_eq!(rows.iter().map(|row| row.name.as_str()).collect::<Vec<_>>(), ["Bob"]);
+        assert_eq!(since, Some(june));
+        let at_arsenal = MoverQuery { club: Some("arsen".to_owned()), ..up.clone() };
+        assert_eq!(movers_from(marks, &players, &at_arsenal).0.len(), 1);
+        let free = MoverQuery { free_agents: true, ..down.clone() };
+        assert_eq!(movers_from(marks, &players, &free).0.len(), 1);
+        let young = MoverQuery { max_age: Some(24), ..up };
+        assert_eq!(movers_from(marks, &players, &young).0.len(), 1);
+    }
+
+    /// A development leaderboard row, with the fields the sort tests do not care about left as they come.
+    fn mover(
+        uid: u32,
+        name: &str,
+        club: Option<&str>,
+        age: Option<u16>,
+        value: Option<i32>,
+        change: i32,
+    ) -> DevelopmentMover {
+        DevelopmentMover {
+            uid,
+            name: name.to_owned(),
+            age,
+            nation: None,
+            club: club.map(str::to_owned),
+            club_uid: None,
+            positions: Vec::new(),
+            current_ability: 100,
+            potential_ability: 150,
+            previous_ability: 100 - change,
+            change,
+            transfer_value: value,
+            since: FmDate { year: 2026, month: 7, day: 18 },
+        }
+    }
+
+    #[test]
+    fn the_development_leaderboard_sorts_every_way_and_puts_the_unknown_last() {
+        let mut rows = vec![
+            mover(1, "Zed", Some("Étoile"), None, Some(100), 5),
+            mover(2, "Ada", Some("Arsenal"), Some(25), Some(500), 5),
+            mover(3, "Bob", None, Some(20), None, -3),
+            mover(4, "Cid", Some("Zurich"), None, Some(100), 0),
+        ];
+        let names = |rows: &[DevelopmentMover]| rows.iter().map(|row| row.name.clone()).collect::<Vec<_>>();
+
+        sort_movers(&mut rows, MoverSort::Change, false);
+        assert_eq!(names(&rows), ["Ada", "Zed", "Cid", "Bob"]);
+        sort_movers(&mut rows, MoverSort::Change, true);
+        assert_eq!(names(&rows), ["Bob", "Cid", "Ada", "Zed"]);
+        // A player without an age or a club goes last either way, and text compares without accents.
+        sort_movers(&mut rows, MoverSort::Age, true);
+        assert_eq!(names(&rows), ["Bob", "Ada", "Cid", "Zed"]);
+        sort_movers(&mut rows, MoverSort::Club, true);
+        assert_eq!(names(&rows), ["Ada", "Zed", "Cid", "Bob"]);
+        sort_movers(&mut rows, MoverSort::Value, false);
+        assert_eq!(names(&rows), ["Ada", "Cid", "Zed", "Bob"]);
     }
 
     #[test]
