@@ -2711,6 +2711,42 @@ export const tr: Strings = {
     watchPlayerTitle: (name: string) => `${name} oyuncusunun CA gelişimini izle`,
     unwatchPlayerTitle: (name: string) => `${name} oyuncusunun gelişimini izlemeyi bırak`,
     watched: (name: string) => `${name} izleniyor`,
+
+    board: {
+      tab: "Gelişim",
+      reading: "Kayıtlar okunuyor…",
+      empty: "Bu dönemde bu kadar değişen oyuncu yok.",
+      noRecords:
+        "Uygulama bu kayıt için henüz not tutmuyor. Oyunu bir sonraki okuyuşunda başlar; oyuncunun Gelişim sekmesi " +
+        "kayıtları geldikçe gösterir.",
+      hint:
+        "Yalnızca dönem başlarken kayıtlarda bulunan oyuncular karşılaştırılır. Liste belleği okumaz: oyuncuları " +
+        "listelerin şimdi gösterdiği hâliyle kullanır.",
+      summary: (count: number, since: string | null) =>
+        since === null ? `${format(count)} oyuncu` : `${format(count)} oyuncu · ${since} kaydından`,
+      failed: (reason: string) => `Kayıtlar okunamadı: ${reason}`,
+      period: "Karşılaştır",
+      periods: {
+        month: "bir ay önce",
+        quarter: "3 ay önce",
+        halfYear: "6 ay önce",
+        year: "bir yıl önce",
+        all: "ilk kaydı",
+      },
+      direction: "Yalnızca",
+      directions: {
+        up: "artışlar",
+        down: "düşüşler",
+      },
+      minChange: "En az",
+      columns: {
+        before: "Önce",
+        change: "Değişim",
+        value: "Değer",
+      },
+      showMore: (shown: number, total: number) => `Daha fazla göster (${format(shown)} / ${format(total)})`,
+      showMoreTitle: "Kayıtların sonraki sayfasını oku",
+    },
   },
 
   scouting: {

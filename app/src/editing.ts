@@ -22,6 +22,7 @@ import type {
   FieldValues,
   FmDate,
   FreezeKind,
+  DevelopmentMovers,
   GrowthReport,
   GrowthRows,
   LoggedChange,
@@ -29,6 +30,7 @@ import type {
   MassOperation,
   MassPreview,
   MassReport,
+  MoverQuery,
   MovePreview,
   MoveTerms,
   NameKind,
@@ -155,6 +157,14 @@ export const growthStep = () => call<GrowthReport>("growth_step");
  * new current ability on training over the following days.
  */
 export const growthFill = () => call<GrowthReport>("growth_fill");
+
+/**
+ * The development leaderboard: every player the records of the career hold, compared with the oldest record within
+ * the period `query` asks for, and the players whose ability moved the way it asks, filtered, sorted and paged on the
+ * Rust side. Reads no memory beyond the lists already read.
+ */
+export const developmentMovers = (query: MoverQuery) =>
+  call<DevelopmentMovers>("development_movers", { query });
 
 /**
  * The presets the panel of a player's template offers: one per position the game plays, and the abilities of a

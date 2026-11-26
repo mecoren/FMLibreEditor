@@ -2683,6 +2683,40 @@ export const ko: Strings = {
     watchPlayerTitle: (name: string) => `${name}의 CA 성장 관찰`,
     unwatchPlayerTitle: (name: string) => `${name}의 성장 관찰 해제`,
     watched: (name: string) => `${name} 관찰 중`,
+
+    board: {
+      tab: "성장",
+      reading: "기록을 읽는 중…",
+      empty: "이 기간에 그만큼 변한 선수가 없습니다.",
+      noRecords:
+        "이 세이브의 기록이 아직 없습니다. 다음에 게임을 읽을 때 시작되며, 선수의 성장 탭에 기록이 생기는 대로 표시됩니다.",
+      hint:
+        "기간이 시작될 때 이미 기록에 있던 선수만 비교합니다. 이 목록은 메모리를 읽지 않고 지금 목록에 있는 선수를 사용합니다.",
+      summary: (count: number, since: string | null) =>
+        since === null ? playerCount(count) : `${playerCount(count)} · ${since} 기록부터`,
+      failed: (reason: string) => `기록을 읽을 수 없습니다: ${reason}`,
+      period: "비교 기준",
+      periods: {
+        month: "한 달 전",
+        quarter: "3개월 전",
+        halfYear: "6개월 전",
+        year: "1년 전",
+        all: "첫 기록",
+      },
+      direction: "표시",
+      directions: {
+        up: "상승만",
+        down: "하락만",
+      },
+      minChange: "최소 변화",
+      columns: {
+        before: "이전",
+        change: "변화",
+        value: "몸값",
+      },
+      showMore: (shown: number, total: number) => `더 보기 (${format(shown)} / ${format(total)})`,
+      showMoreTitle: "기록의 다음 페이지 읽기",
+    },
   },
 
   scouting: {

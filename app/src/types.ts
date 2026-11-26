@@ -758,6 +758,64 @@ export interface EarlierAbility {
   currentAbility: number;
 }
 
+/** Which way a player moved on the development leaderboard. */
+export type MoverDirection = "up" | "down";
+
+/** The columns the development leaderboard sorts by. */
+export type MoverSort = "change" | "name" | "club" | "age" | "currentAbility" | "potentialAbility" | "value";
+
+/** What `development_movers` asks for. */
+export interface MoverQuery {
+  /** How far back to compare, in game days; null reaches back to each player's first record. */
+  days: number | null;
+  direction: MoverDirection;
+  /** The least change, in ability points. */
+  minChange: number;
+  minAge: number | null;
+  maxAge: number | null;
+  /** A position key (see `POSITION_ORDER`). */
+  position: string | null;
+  /** Part of the club's name, accents and case ignored. */
+  club: string | null;
+  freeAgents: boolean;
+  order: MoverSort;
+  ascending: boolean;
+  limit: number;
+  offset: number;
+}
+
+/** One player on the development leaderboard: what he is now, and what he was when the period starts. */
+export interface DevelopmentMover {
+  uid: number;
+  name: string;
+  age: number | null;
+  nation: string | null;
+  club: string | null;
+  clubUid: number | null;
+  positions: string[];
+  currentAbility: number;
+  potentialAbility: number;
+  /** His current ability at the record the period starts from. */
+  previousAbility: number;
+  /** Now less then, in ability points. */
+  change: number;
+  /** The value the game holds, where the layout places it. */
+  transferValue: number | null;
+  /** The record `previousAbility` was read at. */
+  since: FmDate;
+}
+
+/** From `development_movers`: one page of the leaderboard, and what the whole career holds. */
+export interface DevelopmentMovers {
+  rows: DevelopmentMover[];
+  /** How many players match, before the page is cut out. */
+  total: number;
+  /** The oldest record compared against, where any player matches. */
+  since: FmDate | null;
+  /** Whether the app keeps records of this career. */
+  recording: boolean;
+}
+
 export interface PlayerSummary {
   uid: number;
   name: string;

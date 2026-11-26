@@ -70,6 +70,10 @@ import type {
   PlayerPage,
   PlayerProgress,
   PlayerSummary,
+  DevelopmentMover,
+  DevelopmentMovers,
+  MoverQuery,
+  MoverSort,
   NameKind,
   PersonNames,
   Refrozen,
@@ -4777,6 +4781,119 @@ function squadProgress(uids: number[]): EarlierAbility[] {
   });
 }
 
+/** The day count of a date, for comparing records: a record's date is its game day. */
+const gameDay = (date: FmDate) => Date.UTC(date.year, date.month - 1, date.day) / 86_400_000;
+
+/** What the mock leaderboard is sorted by, as the real command's `sort_movers` is. */
+function moverKey(row: DevelopmentMover, order: MoverSort): string | number | null {
+  switch (order) {
+    case "change":
+      return row.change;
+    case "name":
+      return fold(row.name);
+    case "club":
+      return row.club === null ? null : fold(row.club);
+    case "age":
+      return row.age;
+    case "currentAbility":
+      return row.currentAbility;
+    case "potentialAbility":
+      return row.potentialAbility;
+    case "value":
+      return row.transferValue;
+  }
+}
+
+/**
+ * `development_movers`, from the records `playerProgress` makes for every fixture player. The period's oldest record
+ * is picked as the real `Timeline::earlier_all` picks it: the first record on or after the window's start, the last
+ * record before today when all are older, and each player's first record when no window is asked for.
+ */
+function developmentMovers(query: MoverQuery): DevelopmentMovers {
+  const recording = RECORDS !== "off" && gameDate !== null;
+  if (!recording || gameDate === null) {
+    return { rows: [], total: 0, since: null, recording };
+  }
+  const direction = query.direction === "down" ? "down" : "up";
+  const order = query.order ?? "change";
+  const least = Math.max(1, query.minChange ?? 1);
+  const from = query.days === null || query.days === undefined ? null : gameDay(addDays(GAME_DATE, -query.days));
+  const filter: PlayerFilter = {
+    position: query.position ?? undefined,
+    minAge: query.minAge ?? undefined,
+    maxAge: query.maxAge ?? undefined,
+    club: query.club ?? undefined,
+    freeAgents: query.freeAgents || undefined,
+  };
+  const rows: DevelopmentMover[] = [];
+  let oldest: FmDate | null = null;
+  for (const player of players) {
+    if (!matchesPlayerFilter(player, filter)) {
+      continue;
+    }
+    const progress = playerProgress(player);
+    if (progress.dates.length < 2) {
+      continue;
+    }
+    // The last date is what he is now, not a record: a window that starts there compares with the one before it.
+    let at = from === null ? 0 : progress.dates.findIndex((date) => gameDay(date) >= from);
+    if (at < 0 || at >= progress.dates.length - 1) {
+      at = progress.dates.length - 2;
+    }
+    const previous = progress.series.current_ability[at];
+    if (previous === null || previous === undefined) {
+      continue;
+    }
+    const change = player.currentAbility - previous;
+    const moved = direction === "up" ? change >= least : change <= -least;
+    if (!moved) {
+      continue;
+    }
+    if (oldest === null || gameDay(progress.dates[at]) < gameDay(oldest)) {
+      oldest = progress.dates[at];
+    }
+    rows.push({
+      uid: player.uid,
+      name: player.name,
+      age: player.age,
+      nation: player.nation,
+      club: player.club,
+      clubUid: player.clubUid,
+      positions: player.positions,
+      currentAbility: player.currentAbility,
+      potentialAbility: player.potentialAbility,
+      previousAbility: previous,
+      change,
+      // The fixtures keep no value of their own: a made-up one that follows the ability, as the records' `value` does.
+      transferValue: Math.round((player.currentAbility / 100) ** 5 * 900_000),
+      since: progress.dates[at],
+    });
+  }
+  rows.sort((a, b) => {
+    const x = moverKey(a, order);
+    const y = moverKey(b, order);
+    let by = 0;
+    if (x === null || y === null) {
+      if (x !== y) {
+        by = x === null ? 1 : -1;
+      }
+    } else if (x !== y) {
+      by = typeof x === "string" ? (x < String(y) ? -1 : 1) : x - Number(y);
+      by = query.ascending ? by : -by;
+    }
+    if (by !== 0) {
+      return by;
+    }
+    const nameA = fold(a.name);
+    const nameB = fold(b.name);
+    return nameA < nameB ? -1 : nameA > nameB ? 1 : 0;
+  });
+  const total = rows.length;
+  const limit = Math.min(200, Math.max(1, query.limit || 50));
+  const offset = Math.max(0, query.offset || 0);
+  return { rows: rows.slice(offset, offset + limit), total, since: oldest, recording };
+}
+
 export async function mockInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   await new Promise((resolve) => setTimeout(resolve, 150));
   switch (command) {
@@ -5027,6 +5144,8 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     }
     case "squad_progress":
       return squadProgress((args?.uids as number[] | undefined) ?? []) as T;
+    case "development_movers":
+      return developmentMovers((args?.query ?? {}) as MoverQuery) as T;
     case "edit_fields":
       return fieldTable(args?.entity as EditEntity) as T;
     case "freeze_money": {

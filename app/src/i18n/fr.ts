@@ -2875,6 +2875,42 @@ export const fr: Strings = {
     watchPlayerTitle: (name: string) => `Suivre la progression de la CA de ${name}`,
     unwatchPlayerTitle: (name: string) => `Ne plus suivre la progression de ${name}`,
     watched: (name: string) => `${name} est suivi`,
+
+    board: {
+      tab: "Développement",
+      reading: "Lecture des relevés…",
+      empty: "Aucun joueur n'a autant bougé sur cette période.",
+      noRecords:
+        "L'application ne conserve pas encore de relevés pour cette partie. Ils commencent la prochaine fois qu'elle " +
+        "lit le jeu, et l'onglet Développement d'un joueur les affiche au fur et à mesure.",
+      hint:
+        "Seuls les joueurs déjà présents dans les relevés au début de la période sont comparés. La liste ne lit pas " +
+        "la mémoire : elle utilise les joueurs tels que les listes les ont maintenant.",
+      summary: (count: number, since: string | null) =>
+        since === null ? playerCount(count) : `${playerCount(count)} · depuis le relevé du ${since}`,
+      failed: (reason: string) => `Impossible de lire les relevés : ${reason}`,
+      period: "Comparer avec",
+      periods: {
+        month: "il y a un mois",
+        quarter: "il y a 3 mois",
+        halfYear: "il y a 6 mois",
+        year: "il y a un an",
+        all: "son premier relevé",
+      },
+      direction: "Seulement",
+      directions: {
+        up: "les hausses",
+        down: "les baisses",
+      },
+      minChange: "D'au moins",
+      columns: {
+        before: "Avant",
+        change: "Variation",
+        value: "Valeur",
+      },
+      showMore: (shown: number, total: number) => `Afficher plus (${format(shown)} sur ${format(total)})`,
+      showMoreTitle: "Lire la page suivante des relevés",
+    },
   },
 
   scouting: {

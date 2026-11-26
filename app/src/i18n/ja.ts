@@ -2639,6 +2639,40 @@ export const ja: Strings = {
     watchPlayerTitle: (name: string) => `${name} の CA 成長を監視`,
     unwatchPlayerTitle: (name: string) => `${name} の成長監視を解除`,
     watched: (name: string) => `${name} を監視中`,
+
+    board: {
+      tab: "育成",
+      reading: "記録を読み込み中…",
+      empty: "この期間にそれだけ変化した選手はいません。",
+      noRecords:
+        "このセーブの記録はまだありません。次にゲームを読み込んだときから始まり、選手の「育成」タブに順次表示されます。",
+      hint:
+        "期間の開始時にすでに記録があった選手だけを比較します。この一覧はメモリを読まず、現在の一覧の選手を使います。",
+      summary: (count: number, since: string | null) =>
+        since === null ? playerCount(count) : `${playerCount(count)} · ${since} の記録から`,
+      failed: (reason: string) => `記録を読み込めませんでした: ${reason}`,
+      period: "比較の起点",
+      periods: {
+        month: "1か月前",
+        quarter: "3か月前",
+        halfYear: "6か月前",
+        year: "1年前",
+        all: "最初の記録",
+      },
+      direction: "表示",
+      directions: {
+        up: "上昇のみ",
+        down: "下降のみ",
+      },
+      minChange: "変化量の下限",
+      columns: {
+        before: "以前",
+        change: "変化",
+        value: "市場価値",
+      },
+      showMore: (shown: number, total: number) => `さらに表示（${format(shown)} / ${format(total)}）`,
+      showMoreTitle: "記録の次のページを読み込む",
+    },
   },
 
   scouting: {

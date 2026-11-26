@@ -2860,6 +2860,42 @@ export const de: Strings = {
     watchPlayerTitle: (name: string) => `${name} für das CA-Wachstum beobachten`,
     unwatchPlayerTitle: (name: string) => `${name} nicht mehr beobachten`,
     watched: (name: string) => `${name} wird beobachtet`,
+
+    board: {
+      tab: "Entwicklung",
+      reading: "Die Aufzeichnungen werden gelesen…",
+      empty: "In diesem Zeitraum hat sich niemand so stark verändert.",
+      noRecords:
+        "Die App führt für diesen Spielstand noch keine Aufzeichnungen. Sie beginnen, sobald sie das Spiel das nächste " +
+        "Mal liest; die Entwicklung eines Spielers zeigt sie, sobald sie vorliegen.",
+      hint:
+        "Verglichen werden nur Spieler, die die Aufzeichnungen zu Beginn des Zeitraums schon enthielten. Die Liste " +
+        "liest keinen Speicher: Sie nutzt die Spieler, wie die Listen sie jetzt führen.",
+      summary: (count: number, since: string | null) =>
+        since === null ? playerCount(count) : `${playerCount(count)} · aus der Aufzeichnung vom ${since}`,
+      failed: (reason: string) => `Die Aufzeichnungen konnten nicht gelesen werden: ${reason}`,
+      period: "Vergleichen mit",
+      periods: {
+        month: "vor einem Monat",
+        quarter: "vor 3 Monaten",
+        halfYear: "vor 6 Monaten",
+        year: "vor einem Jahr",
+        all: "seiner ersten Aufzeichnung",
+      },
+      direction: "Nur",
+      directions: {
+        up: "Zugewinne",
+        down: "Verluste",
+      },
+      minChange: "Mindestens",
+      columns: {
+        before: "Damals",
+        change: "Änderung",
+        value: "Wert",
+      },
+      showMore: (shown: number, total: number) => `Mehr anzeigen (${format(shown)} von ${format(total)})`,
+      showMoreTitle: "Die nächste Seite der Aufzeichnungen lesen",
+    },
   },
 
   scouting: {

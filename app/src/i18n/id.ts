@@ -2627,6 +2627,42 @@ export const id: Strings = {
     watchPlayerTitle: (name: string) => `Pantau pertumbuhan CA ${name}`,
     unwatchPlayerTitle: (name: string) => `Berhenti memantau pertumbuhan ${name}`,
     watched: (name: string) => `${name} dipantau`,
+
+    board: {
+      tab: "Perkembangan",
+      reading: "Membaca catatan…",
+      empty: "Tidak ada pemain yang berubah sebesar itu pada periode ini.",
+      noRecords:
+        "Aplikasi belum menyimpan catatan untuk simpanan ini. Catatan dimulai saat aplikasi membaca game berikutnya, " +
+        "dan tab Perkembangan pemain menampilkannya begitu tersedia.",
+      hint:
+        "Hanya pemain yang sudah ada dalam catatan saat periode dimulai yang dibandingkan. Daftar ini tidak membaca " +
+        "memori: ia memakai para pemain seperti yang tercantum di daftar sekarang.",
+      summary: (count: number, since: string | null) =>
+        since === null ? playerCount(count) : `${playerCount(count)} · dari catatan ${since}`,
+      failed: (reason: string) => `Catatan tidak dapat dibaca: ${reason}`,
+      period: "Bandingkan dengan",
+      periods: {
+        month: "sebulan lalu",
+        quarter: "3 bulan lalu",
+        halfYear: "6 bulan lalu",
+        year: "setahun lalu",
+        all: "catatan pertamanya",
+      },
+      direction: "Hanya",
+      directions: {
+        up: "kenaikan",
+        down: "penurunan",
+      },
+      minChange: "Minimal",
+      columns: {
+        before: "Dahulu",
+        change: "Perubahan",
+        value: "Nilai",
+      },
+      showMore: (shown: number, total: number) => `Tampilkan lagi (${format(shown)} dari ${format(total)})`,
+      showMoreTitle: "Baca halaman catatan berikutnya",
+    },
   },
 
   scouting: {

@@ -3,7 +3,6 @@ import { flushSync } from "react-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { call, inTauri, sampleData } from "./api";
 import { BridgeSetup } from "./BridgeSetup";
-import { CaGrowth } from "./CaGrowth";
 import { ChangesView, useChangeFilter, useChangeLog } from "./ChangesView";
 import { ClubBrowser } from "./ClubBrowser";
 import { NationalBrowser } from "./NationalBrowser";
@@ -16,6 +15,7 @@ import { forgetFieldTables } from "./fieldTables";
 import { describeError, describeGame, formatDate } from "./format";
 import { FrozenNotice } from "./FrozenNotice";
 import { GraphicsStatus } from "./GraphicsStatus";
+import { GrowthView } from "./GrowthView";
 import { SettingsMenu } from "./SettingsMenu";
 import {
   appText,
@@ -667,7 +667,7 @@ function App() {
                     )}
                   </TabsContent>
                   <TabsContent value="growth" forceMount className="contents">
-                    {view === "growth" && <CaGrowth version={dataVersion} />}
+                    {view === "growth" && <GrowthView version={dataVersion} />}
                   </TabsContent>
                   <TabsContent value="me" forceMount className="contents">
                     {view === "me" && (

@@ -2670,6 +2670,42 @@ export const ru: Strings = {
     watchPlayerTitle: (name: string) => `Наблюдать за ростом CA: ${name}`,
     unwatchPlayerTitle: (name: string) => `Прекратить наблюдение за ростом: ${name}`,
     watched: (name: string) => `${name} под наблюдением`,
+
+    board: {
+      tab: "Развитие",
+      reading: "Чтение записей…",
+      empty: "За этот период никто так не изменился.",
+      noRecords:
+        "Приложение пока не ведёт записи этого сохранения. Они начнутся, когда оно в следующий раз прочитает игру, " +
+        "и вкладка «Развитие» игрока будет показывать их по мере появления.",
+      hint:
+        "Сравниваются только игроки, которые уже были в записях к началу периода. Список не читает память: он " +
+        "берёт игроков такими, какими их теперь показывают списки.",
+      summary: (count: number, since: string | null) =>
+        since === null ? playerCount(count) : `${playerCount(count)} · с записи от ${since}`,
+      failed: (reason: string) => `Не удалось прочитать записи: ${reason}`,
+      period: "Сравнить с",
+      periods: {
+        month: "месяц назад",
+        quarter: "3 месяца назад",
+        halfYear: "6 месяцев назад",
+        year: "год назад",
+        all: "его первой записью",
+      },
+      direction: "Только",
+      directions: {
+        up: "рост",
+        down: "падение",
+      },
+      minChange: "Не меньше",
+      columns: {
+        before: "Было",
+        change: "Изменение",
+        value: "Стоимость",
+      },
+      showMore: (shown: number, total: number) => `Показать ещё (${format(shown)} из ${format(total)})`,
+      showMoreTitle: "Прочитать следующую страницу записей",
+    },
   },
 
   scouting: {

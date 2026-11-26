@@ -2778,6 +2778,42 @@ export const es: Strings = {
     watchPlayerTitle: (name: string) => `Seguir el crecimiento de CA de ${name}`,
     unwatchPlayerTitle: (name: string) => `Dejar de seguir el crecimiento de ${name}`,
     watched: (name: string) => `${name} está en seguimiento`,
+
+    board: {
+      tab: "Desarrollo",
+      reading: "Leyendo los registros…",
+      empty: "Ningún jugador cambió tanto en este periodo.",
+      noRecords:
+        "La aplicación aún no guarda registros de esta partida. Empiezan la próxima vez que lea el juego, y la " +
+        "pestaña Desarrollo de un jugador los muestra según llegan.",
+      hint:
+        "Solo se comparan los jugadores que los registros ya tenían al empezar el periodo. La lista no lee la " +
+        "memoria: usa los jugadores como los tienen ahora las listas.",
+      summary: (count: number, since: string | null) =>
+        since === null ? `${format(count)} jugadores` : `${format(count)} jugadores · desde el registro del ${since}`,
+      failed: (reason: string) => `No se pudieron leer los registros: ${reason}`,
+      period: "Comparar con",
+      periods: {
+        month: "hace un mes",
+        quarter: "hace 3 meses",
+        halfYear: "hace 6 meses",
+        year: "hace un año",
+        all: "su primer registro",
+      },
+      direction: "Solo",
+      directions: {
+        up: "subidas",
+        down: "bajadas",
+      },
+      minChange: "Al menos",
+      columns: {
+        before: "Antes",
+        change: "Cambio",
+        value: "Valor",
+      },
+      showMore: (shown: number, total: number) => `Mostrar más (${format(shown)} de ${format(total)})`,
+      showMoreTitle: "Leer la siguiente página de los registros",
+    },
   },
 
   scouting: {

@@ -2793,6 +2793,42 @@ export const it: Strings = {
     watchPlayerTitle: (name: string) => `Osserva la crescita CA di ${name}`,
     unwatchPlayerTitle: (name: string) => `Smetti di osservare la crescita di ${name}`,
     watched: (name: string) => `${name} è osservato`,
+
+    board: {
+      tab: "Sviluppo",
+      reading: "Lettura dei registri…",
+      empty: "Nessun giocatore è cambiato così tanto in questo periodo.",
+      noRecords:
+        "L'app non tiene ancora registri di questa partita. Iniziano la prossima volta che legge il gioco, e la " +
+        "scheda Sviluppo di un giocatore li mostra man mano.",
+      hint:
+        "Vengono confrontati solo i giocatori già presenti nei registri all'inizio del periodo. L'elenco non legge " +
+        "la memoria: usa i giocatori come li hanno ora gli elenchi.",
+      summary: (count: number, since: string | null) =>
+        since === null ? playerCount(count) : `${playerCount(count)} · dal registro del ${since}`,
+      failed: (reason: string) => `Impossibile leggere i registri: ${reason}`,
+      period: "Confronta con",
+      periods: {
+        month: "un mese fa",
+        quarter: "3 mesi fa",
+        halfYear: "6 mesi fa",
+        year: "un anno fa",
+        all: "il suo primo registro",
+      },
+      direction: "Solo",
+      directions: {
+        up: "aumenti",
+        down: "cali",
+      },
+      minChange: "Almeno",
+      columns: {
+        before: "Prima",
+        change: "Variazione",
+        value: "Valore",
+      },
+      showMore: (shown: number, total: number) => `Mostra altro (${format(shown)} di ${format(total)})`,
+      showMoreTitle: "Leggi la pagina successiva dei registri",
+    },
   },
 
   scouting: {

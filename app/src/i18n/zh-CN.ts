@@ -3017,6 +3017,40 @@ export const zhCN: Strings = {
     watchPlayerTitle: (name: string) => `监视 ${name} 的 CA 成长`,
     unwatchPlayerTitle: (name: string) => `取消监视 ${name} 的成长`,
     watched: (name: string) => `已监视 ${name} 的成长`,
+
+    board: {
+      tab: "成长",
+      reading: "正在读取记录…",
+      empty: "这个时间段内没有球员变化这么大。",
+      noRecords:
+        "应用还没有这个存档的记录。下次读取游戏时开始记录；球员的「成长」页会随记录出现而显示。",
+      hint:
+        "只比较时间段开始时已有记录的球员。列表不读取内存，只使用各列表当前显示的球员。",
+      summary: (count: number, since: string | null) =>
+        since === null ? playerCount(count) : `${playerCount(count)} · 自 ${since} 的记录`,
+      failed: (reason: string) => `无法读取记录：${reason}`,
+      period: "对比基准",
+      periods: {
+        month: "一个月前",
+        quarter: "3 个月前",
+        halfYear: "6 个月前",
+        year: "一年前",
+        all: "他的第一条记录",
+      },
+      direction: "仅显示",
+      directions: {
+        up: "上升",
+        down: "下降",
+      },
+      minChange: "至少变化",
+      columns: {
+        before: "当时",
+        change: "变化",
+        value: "身价",
+      },
+      showMore: (shown: number, total: number) => `显示更多（${format(shown)} / ${format(total)}）`,
+      showMoreTitle: "读取记录的下一页",
+    },
   },
 
   /** The Scouting tab: an assistant scout who advises on signings, the squad's depth and who could go. */

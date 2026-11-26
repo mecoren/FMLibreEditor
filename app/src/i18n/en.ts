@@ -3205,6 +3205,55 @@ export const en = {
     unwatchPlayerTitle: (name: string) => `Stop watching ${name} for growth`,
     /** Said beside a watched player in the list; `name` is his. */
     watched: (name: string) => `${name} is watched for growth`,
+
+    /**
+     * The second view of the Growth tab: who gained or lost the most current ability across the career, from the
+     * records the app keeps (see `DevelopmentBoard.tsx`). The watch above is the first view.
+     */
+    board: {
+      /** The switch's name for this view. */
+      tab: "Development",
+      reading: "Reading the records…",
+      /** Over an empty table. */
+      empty: "No player moved that much in this period.",
+      noRecords:
+        "The app keeps no records of this career yet. They start the next time it reads the game, and a player's " +
+        "Development tab shows them as they come.",
+      /** Under the table: what the comparison does and does not read. */
+      hint:
+        "Only players the records already held when the period starts are compared. The list reads no memory: it " +
+        "uses the players as the lists have them now.",
+      /** How many players match, and the oldest record they are compared with. */
+      summary: (count: number, since: string | null) =>
+        since === null ? playerCount(count) : `${playerCount(count)} · from the record of ${since}`,
+      failed: (reason: string) => `Could not read the records: ${reason}`,
+      /** The period the comparison reaches back over. */
+      period: "Compare with",
+      periods: {
+        month: "a month ago",
+        quarter: "3 months ago",
+        halfYear: "6 months ago",
+        year: "a year ago",
+        all: "his first record",
+      },
+      /** Whether the table keeps gains or losses. */
+      direction: "Only",
+      directions: {
+        up: "gains",
+        down: "losses",
+      },
+      /** The least change, in ability points. */
+      minChange: "By at least",
+      /** The columns the table adds to the player's own. */
+      columns: {
+        before: "Then",
+        change: "Change",
+        value: "Value",
+      },
+      /** The button under the table; `shown` of `total` players are listed. */
+      showMore: (shown: number, total: number) => `Show more (${format(shown)} of ${format(total)})`,
+      showMoreTitle: "Read the next page of the records",
+    },
   },
 
   /** The Scouting tab: an assistant scout who advises on signings, the squad's depth and who could go. */
