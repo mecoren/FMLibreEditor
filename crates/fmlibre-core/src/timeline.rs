@@ -23,6 +23,7 @@ use crate::date::FmDate;
 use crate::details::ATTRIBUTE_GROUPS;
 use crate::filter::attribute_keys;
 use crate::players::PlayerSummary;
+use crate::staff::{STAFF_ATTRIBUTE_GROUPS, StaffSummary};
 
 /// The version of a record's line. A line of another version is skipped.
 const VERSION: u8 = 1;
@@ -50,6 +51,23 @@ pub fn timeline_values(player: &PlayerSummary) -> Vec<Option<i32>> {
     let abilities = [Some(i32::from(player.current_ability)), Some(i32::from(player.potential_ability))];
     let attributes = player.attributes.iter().map(|&value| (value > 0).then_some(i32::from(value)));
     abilities.into_iter().chain([player.transfer_value]).chain(attributes).collect()
+}
+
+/// What a record holds of a member of staff, in the order of [`staff_timeline_values`]: his abilities and his own
+/// attributes as FM shows them (1–20). A member of staff has no transfer value.
+pub fn staff_timeline_fields() -> Vec<String> {
+    [CURRENT_ABILITY, POTENTIAL_ABILITY]
+        .into_iter()
+        .chain(attribute_keys(STAFF_ATTRIBUTE_GROUPS))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The values of `member` for [`staff_timeline_fields`]; none for what the layout does not place.
+pub fn staff_timeline_values(member: &StaffSummary) -> Vec<Option<i32>> {
+    let abilities = [Some(i32::from(member.current_ability)), Some(i32::from(member.potential_ability))];
+    let attributes = member.attributes.iter().map(|&value| (value > 0).then_some(i32::from(value)));
+    abilities.into_iter().chain(attributes).collect()
 }
 
 /// One record as its line has it.
@@ -109,13 +127,28 @@ pub struct Earlier {
 
 impl Timeline {
     pub fn new() -> Self {
-        Self { fields: timeline_fields(), records: Vec::new(), players: HashMap::new() }
+        Self::with_fields(timeline_fields())
+    }
+
+    /// The records of how the members of staff of a career change: their abilities and their own attributes, which are
+    /// not the players' (see [`staff_timeline_fields`]).
+    pub fn staff() -> Self {
+        Self::with_fields(staff_timeline_fields())
+    }
+
+    fn with_fields(fields: Vec<String>) -> Self {
+        Self { fields, records: Vec::new(), players: HashMap::new() }
     }
 
     /// The records in `bytes`, the contents of a file, and how many of its bytes they take: what follows is a record
     /// cut short, by a crash say, which the next record is to be written over.
     pub fn read(bytes: &[u8]) -> (Self, usize) {
-        let mut timeline = Self::new();
+        Self::read_with(bytes, Self::new())
+    }
+
+    /// The same for a timeline of the fields of `timeline` rather than the players': the members of staff's records
+    /// (see [`Timeline::staff`]), whose fields a line of the players' would not name.
+    pub fn read_with(bytes: &[u8], mut timeline: Self) -> (Self, usize) {
         let mut rest = bytes;
         while !rest.is_empty() {
             let mut decoder = GzDecoder::new(rest);
@@ -358,6 +391,11 @@ mod tests {
         vec![Some(ca), Some(pa), Some(value), Some(corners), Some(crossing)]
     }
 
+    /// A member of staff's values: his abilities and two of his own attributes.
+    fn staff_values(ca: i32, pa: i32, attacking: i32, defending: i32) -> Vec<Option<i32>> {
+        vec![Some(ca), Some(pa), Some(attacking), Some(defending)]
+    }
+
     fn series(progress: &Progress, field: &str) -> Vec<Option<i32>> {
         progress.series.get(field).cloned().unwrap_or_default()
     }
@@ -367,6 +405,44 @@ mod tests {
         let fields = timeline_fields();
         assert_eq!(&fields[..4], ["current_ability", "potential_ability", "value", "corners"]);
         assert!(fields.len() < usize::from(u8::MAX));
+    }
+
+    #[test]
+    fn staff_fields_follow_the_staff_attribute_groups() {
+        let fields = staff_timeline_fields();
+        assert_eq!(&fields[..4], ["current_ability", "potential_ability", "attacking", "defending"]);
+        assert!(!fields.iter().any(|field| field == VALUE));
+        assert!(fields.len() < usize::from(u8::MAX));
+        for &(_, keys) in crate::staff::STAFF_ATTRIBUTE_GROUPS {
+            for &key in keys {
+                assert!(fields.iter().any(|field| field.as_str() == key), "{key}");
+            }
+        }
+        let attributes: usize = crate::staff::STAFF_ATTRIBUTE_GROUPS.iter().map(|(_, keys)| keys.len()).sum();
+        assert_eq!(fields.len(), 2 + attributes);
+    }
+
+    #[test]
+    fn staff_records_read_back_with_their_own_fields() {
+        let mut timeline = Timeline::staff();
+        let mut file = Vec::new();
+        let first = timeline.record(date(2026, 7, 1), 1, [(7, staff_values(80, 100, 10, 12))]);
+        file.extend(first.expect("the first record"));
+        let second = timeline.record(date(2026, 7, 8), 2, [(7, staff_values(82, 100, 11, 12))]);
+        file.extend(second.expect("the second record"));
+
+        let (read, taken) = Timeline::read_with(&file, Timeline::staff());
+        assert_eq!(taken, file.len());
+        assert_eq!(read.len(), 2);
+        for timeline in [&timeline, &read] {
+            let progress = timeline.progress(7, date(2026, 7, 10), &staff_values(83, 100, 12, 12));
+            assert_eq!(progress.dates, [date(2026, 7, 1), date(2026, 7, 8), date(2026, 7, 10)]);
+            assert_eq!(series(&progress, "current_ability"), [Some(80), Some(82), Some(83)]);
+            assert_eq!(series(&progress, "attacking"), [Some(10), Some(11), Some(12)]);
+            assert_eq!(series(&progress, "defending"), [Some(12), Some(12), Some(12)]);
+            // A member of staff has no transfer value to record.
+            assert!(!progress.series.contains_key("value"));
+        }
     }
 
     #[test]

@@ -159,7 +159,10 @@ pub use template::{
     MIN_SAMPLE, PRESET_AGE, TemplatePreset, TemplateProfile, TemplateQuery, TemplateSource, presets, template_profile,
 };
 pub use text::{fold, is_name_like, read_fm_string, read_name_entry};
-pub use timeline::{Earlier, Progress, RECORD_EVERY_DAYS, Timeline, timeline_fields, timeline_values};
+pub use timeline::{
+    Earlier, Progress, RECORD_EVERY_DAYS, Timeline, staff_timeline_fields, staff_timeline_values, timeline_fields,
+    timeline_values,
+};
 pub use transfer::{Amounts, ClubMoney, ClubMove, FeePlan, MAX_FEE, MoveError, MovePlan, MoveTerms, Paid, RoomMaker};
 pub use tree::Tree;
 pub use youth_intake::{City, INTAKE_AGE, Intake, IntakePlayer, IntakeTeam, MADE_BY_GAME, YouthIntakes};
