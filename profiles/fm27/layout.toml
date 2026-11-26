@@ -660,23 +660,35 @@ won = 0x08                # u8: matches won
 drawn = 0x09              # u8: matches drawn
 lost = 0x0A               # u8: matches lost; played is the three added
 
-# The stages of a competition: a league phase (whose table is above), then the cup rounds that play ties. A record
-# keeps the team's fixtures at +0x90 as (pointer, u64 matchdays) pairs 0x20 bytes apart (see fm27-league-tables.md);
-# the pointer is followed only where it points at another record of the stage. Where the game keeps a round's score
-# and its date is not known yet (fm27-prize-money.md: the knockout rounds' settings are "not known yet"), so the
-# window shows the pairing without a result and follows the round that has ties rather than a calendar.
-# Read on the Windows Steam build 26577676 (save of 30 May 2030): `probe types STAGE` names sicomps::CUP_STAGE,
-# and 306 of its objects were found in the game's data memory, none of them in an object pool -- so `stages.rs` looks
-# in the pools first and falls back to one pass over memory, caching the addresses while this save is loaded. A cup
-# stage points at its competition at +0x70 (as a league stage does) and at sicomps::CUP_SETTINGS at +0x90; +0xC0 is
-# NOT the list of a club's records that [league_table] reads, and +0x90 here is not a fixture list. The rounds'
-# ties and dates are therefore left unread: the window names the stages but says their ties cannot be read yet.
-# +0x48 holds a four-character stage code in reverse ("fina", "semi", "play", "cup ") and +0x4E a stage number;
-# neither is a name the game shows, so nothing here turns them into a round's label.
+# The stages of a competition: a league phase (whose table is above), then the cup rounds that play ties. A cup
+# stage keeps no list of its ties: its +0xC0 is not the list of a club's records that [league_table] reads, and its
+# +0x90 is not a fixture list, so the rounds are read from the matches themselves instead (see fixtures.rs and
+# docs/recon/fm27-fixtures.md). A match not played yet is a sicomps::FIXTURE; a played match is a
+# sicomps::FIXTURE_RESULT, which adds the score. Both hold the two teams, the date and a pointer to a
+# db::FIXTURE_NAME that names the competition, the phase (a league phase, a qualifying route) and the round (the
+# label a cup round had in the game's own screens); the name's text is a db::STAGE_NAME string.
+# Read on the Windows Steam build 26797085 (save of 21 September 2034, the Champions League league phase in play):
+# the classes were found by their RTTI names over the game's memory, 22,104 fixtures and 58,289 results, and the
+# score counted for the Premier League's and Serie A's own tables with no difference for the season's played
+# matches. The two seasons the game still holds would mix in one round, so the reader keeps the latest one that has
+# matches (see fixtures.rs). The Mac layout leaves this out, so its page keeps the league stages alone.
 [competition_stage]
-cup_stages = ["sicomps::CUP_STAGE"]
 fixtures = 0x90           # in a record: (begin, end, capacity) of the team's fixtures
 fixture_stride = 0x20     # bytes per (pointer, matchdays) pair
+fixture_class = "sicomps::FIXTURE"
+result_class = "sicomps::FIXTURE_RESULT"
+fixture_bytes = 0x58      # bytes per fixture object
+result_bytes = 0x80       # bytes per result object
+fixture_home = 0x08       # in either: pointer to the home team
+fixture_away = 0x10       # in either: pointer to the away team
+fixture_name = 0x20       # in either: pointer to its db::FIXTURE_NAME
+fixture_date = 0x4C       # in either: u32 FM date, low 16 day of year, high 16 year
+result_home_goals = 0x64  # u8, in a result: the home team's goals
+result_away_goals = 0x69  # u8, in a result: the away team's goals
+fixture_name_competition = 0x18  # in a db::FIXTURE_NAME: pointer to its db::COMP
+fixture_name_phase = 0x20        # pointer to the phase's db::STAGE_NAME, or unset
+fixture_name_round = 0x28        # pointer to the round's db::STAGE_NAME, or unset
+stage_name_text = 0x18           # in a db::STAGE_NAME: the FM string of its name
 
 # A nation's national teams (#169, docs/recon/fm27-national-teams.md), read on Game Pass 0.9.2435.0 (a save of January
 # 2028) and on Steam build 26577676 (a save of October 2026). Each nation has two containers

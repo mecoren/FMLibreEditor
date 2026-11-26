@@ -175,11 +175,23 @@ enum Command {
         /// Words to look for in the competitions' names, or a competition's UID.
         text: Option<String>,
     },
-    /// List every stage of the competitions matching TEXT: what the standings page is given, including cup rounds
-    /// whose ties cannot be read yet. Only reads memory.
+    /// List every stage of the competitions matching TEXT: what the standings page is given. Only reads memory.
     Stages {
         /// Words to look for in the competitions' names, or a competition's UID.
         text: Option<String>,
+    },
+    /// List the rounds the game's matches make: each competition's phase and round names, its ties, their scores and
+    /// days. The first read finds the match classes over the game's memory (tens of seconds). Only reads memory.
+    Rounds {
+        /// Only the rounds of the competition with this UID.
+        #[arg(long)]
+        uid: Option<u32>,
+        /// How many rounds to print.
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+        /// Also print the first ties of each round: their day, their teams' addresses and their score.
+        #[arg(long)]
+        ties: bool,
     },
     /// Show everything FMLibreEditor reads for the member of staff with this id.
     StaffMember {
@@ -1480,6 +1492,7 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::Tables { text } => tables(&connect(process, ArraySource::ProfileFirst)?, text.as_deref()),
         Command::Stages { text } => stages(&connect(process, ArraySource::ProfileFirst)?, text.as_deref()),
+        Command::Rounds { uid, limit, ties } => rounds(&connect(process, ArraySource::ProfileFirst)?, uid, limit, ties),
         Command::Players { text, limit, filter, export, semicolon } => {
             let session = connect(process, ArraySource::ProfileFirst)?;
             let export = export.as_deref().map(|path| (path, export_format(path, semicolon)));
@@ -7294,6 +7307,42 @@ fn stages(session: &Session, text: Option<&str>) -> Result<()> {
     let again = Instant::now();
     let second = session.competition_stages(&uids)?;
     println!("second read: {} stage(s) in {:.2} s", second.stages.len(), again.elapsed().as_secs_f64());
+    Ok(())
+}
+
+/// The rounds the matches make (see `fixtures.rs`), as the standings page reads them: each round's competition, the
+/// names the game gives its phase and its round, its ties, and the days they are played on.
+fn rounds(session: &Session, uid: Option<u32>, limit: usize, ties: bool) -> Result<()> {
+    let started = Instant::now();
+    let rounds = session.cup_rounds()?;
+    println!("{} round(s), read in {:.1} s", rounds.len(), started.elapsed().as_secs_f64());
+    let names: HashMap<u32, String> = session
+        .competitions()
+        .map(|found| found.into_iter().map(|competition| (competition.uid, competition.name)).collect())
+        .unwrap_or_default();
+    let day = |date: FmDate| format!("{:04}-{:02}-{:02}", date.year, date.month, date.day);
+    for round in rounds.iter().filter(|round| uid.is_none_or(|uid| round.competition_uid == uid)).take(limit) {
+        let name = names.get(&round.competition_uid).map_or("?", String::as_str);
+        let from = round.ties.iter().map(|tie| tie.date).min();
+        let to = round.ties.iter().map(|tie| tie.date).max();
+        println!(
+            "  {:<26} {:>10}  phase {:?}  round {:?}  ties {:>3}  {} .. {}",
+            name,
+            round.competition_uid,
+            round.phase,
+            round.round,
+            round.ties.len(),
+            from.map(day).unwrap_or_default(),
+            to.map(day).unwrap_or_default(),
+        );
+        if ties {
+            for tie in round.ties.iter().take(5) {
+                let score =
+                    tie.home_goals.zip(tie.away_goals).map_or("-".to_owned(), |(home, away)| format!("{home}-{away}"));
+                println!("      {}  {:>12x} vs {:>12x}  {score}", day(tie.date), tie.home, tie.away);
+            }
+        }
+    }
     Ok(())
 }
 

@@ -5,21 +5,22 @@
 //! competitions the page shows, so the page can follow the calendar and show a knockout round as pairs of clubs
 //! rather than as a table.
 //!
-//! Only offsets that `docs/recon/fm27-league-tables.md` and `fm27-prize-money.md` have read beside the game are used:
-//! a stage points at its competition at +0x70 and keeps its clubs' records at +0xC0; a record points at its team at
-//! +0x88 and keeps its fixtures at +0x90 as (pointer, matchdays) pairs 0x20 bytes apart. Every pointer is checked
-//! against what it should point at before it is used, so a stage of another shape yields no ties rather than wrong
-//! ones. The fixtures list is read as the same `(begin, end, capacity)` list as the records at +0xC0: where it is not
-//! one, the check rejects it and the stage simply has no ties. The classes of cup stages are candidates named in the
-//! layout, and the pointer at +0x70 is checked as a competition before a stage is kept. Where the game keeps a
-//! round's score or its date is not known yet, those are left unset (see the recon notes); the window then shows the
-//! pairing without a result.
+//! A cup's ties are not held by its stage: the round's matches are (see `fixtures.rs`). They name their competition,
+//! their phase and their round, and a round of matches is shown as the stage the game's own screens call it. Where the
+//! layout names the classes of the matches, those rounds are read too; a competition with a table shows a league
+//! phase's or a group's standings as that table, not as ties, as the matches of those name a phase but make a league.
 //!
-//! The classes of the stages played as cups are named in `[competition_stage]` of the layout. They are looked up by
-//! their RTTI name and read from the game's pools of objects first: on the build read here the pools hold none of
-//! them, so one pass over the game's memory finds them instead (see `rtti::objects`). That pass reads gigabytes and
-//! takes tens of seconds, so its addresses are kept for as long as this save is loaded. A class the build does not
-//! have leaves the page with the league stages alone.
+//! Only offsets that `docs/recon/fm27-league-tables.md`, `fm27-prize-money.md` and `fm27-fixtures.md` have read beside
+//! the game are used: a stage points at its competition at +0x70 and keeps its clubs' records at +0xC0; a record points
+//! at its team at +0x88 and keeps its fixtures at +0x90 as (pointer, matchdays) pairs 0x20 bytes apart. Every pointer
+//! is checked against what it should point at before it is used, so a stage of another shape yields no ties rather than
+//! wrong ones. The fixtures list is read as the same `(begin, end, capacity)` list as the records at +0xC0: where it is
+//! not one, the check rejects it and the stage simply has no ties.
+//!
+//! The classes of the stages played as cups are named in `[competition_stage]` of the layout, where a layout still
+//! names them. They are looked up by their RTTI name and read from the game's pools of objects first: on the build
+//! read here the pools hold none of them, so one pass over the game's memory finds them instead (see `rtti::objects`).
+//! That pass reads gigabytes and takes tens of seconds, so its addresses are kept for as long as this save is loaded.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, PoisonError};
@@ -28,12 +29,17 @@ use fmlibre_mem::is_user_pointer;
 use serde::Serialize;
 
 use crate::date::FmDate;
+use crate::fixtures::CupRound;
 use crate::prize_money::Competition;
 use crate::profile::{CompetitionStageLayout, LeagueTableLayout};
 use crate::rtti;
 use crate::session::Session;
 use crate::standings::{MOST_CLUBS, StandingsError};
 use crate::text::read_fm_string;
+
+/// How long after a stage ended the calendar is still taken to be in it, where no stage covers today: a round of a cup
+/// is played within days, and the time between two of them is weeks at most.
+const RECENT: i64 = 60;
 
 /// How a stage is played, and therefore how the window shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -159,10 +165,33 @@ impl Session {
             }
         }
 
+        // The rounds the game's matches make, where this build's layout names the classes of a match (see
+        // `fixtures.rs`): the matches name their competition, their phase and their round, and their scores and days
+        // are the round's. A round its teams play more than twice in is a league phase or a group, whose standings a
+        // table shows: such a round is skipped.
+        let played_as_leagues: HashSet<u32> =
+            stages.iter().filter(|stage| !stage.rows.is_empty()).map(|stage| stage.competition_uid).collect();
+        let mut seen_rounds = HashSet::new();
+        for round in self.cup_rounds()?.iter() {
+            if !competitions.contains(&round.competition_uid) {
+                continue;
+            }
+            if played_as_leagues.contains(&round.competition_uid) && round.played_as_a_league() {
+                continue;
+            }
+            if !seen_rounds.insert(round.id) {
+                continue;
+            }
+            if let Some(found) = self.read_cup_round(round) {
+                stages.push(found);
+            }
+        }
+
         stages.sort_by(|a, b| {
             a.competition_uid
                 .cmp(&b.competition_uid)
                 .then_with(|| stage_order(a.kind).cmp(&stage_order(b.kind)))
+                .then_with(|| a.start_date.cmp(&b.start_date))
                 .then_with(|| a.id.cmp(&b.id))
         });
         let current = current_stages(&stages, game_date);
@@ -237,6 +266,47 @@ impl Session {
         })
     }
 
+    /// One round the matches make: its ties, in the order they are played, and the clubs named as the game names them.
+    /// `None` where no tie's clubs can be read, as a round the window could not show.
+    fn read_cup_round(&self, round: &CupRound) -> Option<CompetitionStage> {
+        let mut ties = Vec::new();
+        for tie in &round.ties {
+            let Some(home) = self.read_team_club(tie.home) else {
+                continue;
+            };
+            let Some(away) = self.read_team_club(tie.away) else {
+                continue;
+            };
+            if home.club_uid == away.club_uid {
+                continue;
+            }
+            ties.push(KnockoutTie {
+                round: 0,
+                home,
+                away,
+                home_goals: tie.home_goals,
+                away_goals: tie.away_goals,
+                date: Some(tie.date),
+            });
+        }
+        if ties.is_empty() {
+            return None;
+        }
+        ties.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.home.club.cmp(&b.home.club)));
+        let dates = ties.iter().filter_map(|tie| tie.date).collect::<Vec<_>>();
+        Some(CompetitionStage {
+            id: format!("round:{:x}", round.id),
+            competition_uid: round.competition_uid,
+            kind: StageKind::Knockout,
+            name: round.name(),
+            start_date: dates.iter().min().copied(),
+            end_date: dates.iter().max().copied(),
+            rows: Vec::new(),
+            ties,
+            readable: true,
+        })
+    }
+
     /// The ties a stage's records hold. A record's list at `layout.fixtures` holds (pointer, matchdays) pairs: the
     /// pointer is followed only where it leads to another record of the same stage, whose club can be read. Each pair
     /// is kept once, whichever record listed it first. Only reads memory.
@@ -305,6 +375,12 @@ impl Session {
             return None;
         }
         let team = self.process.read_u64(record + table.team).ok()?;
+        self.read_team_club(team)
+    }
+
+    /// The club of a team's pointer, or `None` where it leads to no club: the check that keeps a pointer from another
+    /// object being read as a team.
+    fn read_team_club(&self, team: u64) -> Option<StageClub> {
         if !is_user_pointer(team) {
             return None;
         }
@@ -326,9 +402,11 @@ impl Session {
     }
 }
 
-/// The stage each competition is in now. Where the game gave a stage dates, the calendar decides; where it did not,
-/// the last stage that has ties, or else the first with a table, stands for the round being played. A stage the game
-/// has not started yet is never picked while another has something to show.
+/// The stage each competition is in now. Where the game gave a stage dates, the calendar decides: the stage today is
+/// in, else the next to be played, else the last one played while its end is recent. A competition that has a table
+/// shows it once its last round is months past, as a cup's league phase or group does in the summer. Where the game
+/// gave no stage dates, the last stage that has ties, or else the first with a table, stands for the round being
+/// played. A stage the game has not started yet is never picked while another has something to show.
 fn current_stages(stages: &[CompetitionStage], game_date: Option<FmDate>) -> HashMap<u32, String> {
     let mut by_competition: BTreeMap<u32, Vec<&CompetitionStage>> = BTreeMap::new();
     for stage in stages {
@@ -341,23 +419,29 @@ fn current_stages(stages: &[CompetitionStage], game_date: Option<FmDate>) -> Has
             .copied()
             .filter(|stage| stage.start_date.is_some() || stage.end_date.is_some())
             .collect();
-        let chosen = if dated.is_empty() {
-            None
-        } else {
-            match game_date {
-                Some(today) => dated
-                    .iter()
-                    .copied()
-                    .find(|stage| {
-                        stage.start_date.is_some_and(|from| from <= today)
-                            && stage.end_date.is_some_and(|to| today <= to)
-                    })
-                    .or_else(|| {
-                        dated.iter().rev().copied().find(|stage| stage.start_date.is_some_and(|from| from <= today))
-                    })
-                    .or_else(|| dated.first().copied()),
-                None => dated.first().copied(),
-            }
+        let chosen = match game_date {
+            Some(today) => dated
+                .iter()
+                .copied()
+                .find(|stage| {
+                    stage.start_date.is_some_and(|from| from <= today) && stage.end_date.is_some_and(|to| today <= to)
+                })
+                // The next one to be played, then the last one played: a round is the calendar's until the next.
+                .or_else(|| dated.iter().copied().find(|stage| stage.start_date.is_some_and(|from| today < from)))
+                .or_else(|| {
+                    let last =
+                        dated.iter().rev().copied().find(|stage| stage.start_date.is_some_and(|from| from <= today));
+                    let table = || of_competition.iter().copied().find(|stage| !stage.rows.is_empty());
+                    match last {
+                        // A stage that ended weeks ago still stands for the calendar: the break between rounds.
+                        Some(stage) if stage.end_date.is_none_or(|to| today <= to.plus_days(RECENT)) => Some(stage),
+                        // A competition with a table shows it once its last round is months past, as a cup's league
+                        // phase or group does in the summer.
+                        Some(stage) if table().is_none() => Some(stage),
+                        _ => None,
+                    }
+                }),
+            None => dated.first().copied(),
         };
         let chosen = chosen
             .or_else(|| {
@@ -431,13 +515,41 @@ mod tests {
         assert_eq!(current_stages(&stages, Some(date(2, 10))).get(&1).map(String::as_str), Some("round"));
     }
 
+    /// A round that ended weeks ago still stands for the calendar: the break between two rounds is weeks, not months.
     #[test]
-    fn a_date_past_every_stage_keeps_the_last_one_started() {
+    fn a_stage_that_just_ended_stands_for_the_calendar() {
         let stages = vec![
             stage("league", 1, StageKind::League, Some(date(1, 1)), Some(date(1, 31)), true),
             stage("round", 1, StageKind::Knockout, Some(date(2, 1)), Some(date(2, 28)), false),
         ];
+        assert_eq!(current_stages(&stages, Some(date(3, 20))).get(&1).map(String::as_str), Some("round"));
+    }
+
+    /// A competition with a table shows it once its last round is months past, as the summer's league phase does.
+    #[test]
+    fn a_table_stands_for_the_competition_once_the_last_round_is_months_past() {
+        let stages = vec![
+            stage("league", 1, StageKind::League, Some(date(1, 1)), Some(date(1, 31)), true),
+            stage("round", 1, StageKind::Knockout, Some(date(2, 1)), Some(date(2, 28)), false),
+        ];
+        assert_eq!(current_stages(&stages, Some(date(7, 18))).get(&1).map(String::as_str), Some("league"));
+    }
+
+    /// A cup that has no table keeps the last round it played until the next one is drawn.
+    #[test]
+    fn a_cup_without_a_table_keeps_its_last_round() {
+        let stages = vec![stage("round", 1, StageKind::Knockout, Some(date(2, 1)), Some(date(2, 28)), false)];
         assert_eq!(current_stages(&stages, Some(date(7, 18))).get(&1).map(String::as_str), Some("round"));
+    }
+
+    /// The round to be played is the calendar's while the one before it is months past.
+    #[test]
+    fn the_next_stage_is_the_one_to_be_played() {
+        let stages = vec![
+            stage("league", 1, StageKind::League, None, None, true),
+            stage("round", 1, StageKind::Knockout, Some(date(10, 1)), Some(date(10, 31)), false),
+        ];
+        assert_eq!(current_stages(&stages, Some(date(9, 20))).get(&1).map(String::as_str), Some("round"));
     }
 
     #[test]

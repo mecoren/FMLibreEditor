@@ -368,7 +368,8 @@ pub struct LeagueTableLayout {
 #[serde(deny_unknown_fields)]
 pub struct CompetitionStageLayout {
     /// The classes, as written in C++, of the stages that play ties. Looked up by their RTTI name and read from the
-    /// game's pools only: a class this build does not name simply adds no stage.
+    /// game's pools only: a class this build does not name simply adds no stage. Kept for the layouts that still name
+    /// them; the rounds are read from the matches the game holds (see `fixtures.rs`).
     #[serde(default)]
     pub cup_stages: Vec<String>,
     /// In a club's record: the list `(begin, end, capacity)` of `(pointer, u64 matchdays)` pairs, the club's fixtures
@@ -376,6 +377,92 @@ pub struct CompetitionStageLayout {
     pub fixtures: u64,
     /// Bytes per pair of that list.
     pub fixture_stride: u64,
+    /// The classes, as written in C++, of a match: one not played yet, and one played, which also holds the score. They
+    /// are found by name in the game's memory, one pass over it (see `fixtures.rs`); a build whose layout does not name
+    /// them leaves its cup rounds without ties, as before.
+    #[serde(default)]
+    pub fixture_class: String,
+    #[serde(default)]
+    pub result_class: String,
+    /// Bytes per object of each class.
+    #[serde(default = "default_fixture_bytes")]
+    pub fixture_bytes: u64,
+    #[serde(default = "default_result_bytes")]
+    pub result_bytes: u64,
+    /// In either: the pointers to the teams, and to the `db::FIXTURE_NAME` that names its competition and its round.
+    #[serde(default = "default_fixture_home")]
+    pub fixture_home: u64,
+    #[serde(default = "default_fixture_away")]
+    pub fixture_away: u64,
+    #[serde(default = "default_fixture_name")]
+    pub fixture_name: u64,
+    /// In either: `u32` FM date of the match, low 16 bits the day of the year and high 16 the year.
+    #[serde(default = "default_fixture_date")]
+    pub fixture_date: u64,
+    /// In a result: `u8` goals scored by the team at `fixture_home` and by the team at `fixture_away`.
+    #[serde(default = "default_result_home_goals")]
+    pub result_home_goals: u64,
+    #[serde(default = "default_result_away_goals")]
+    pub result_away_goals: u64,
+    /// In a `db::FIXTURE_NAME`: the pointer to its competition (`db::COMP`), and to the names of its phase and its
+    /// round, each a `db::STAGE_NAME` or unset.
+    #[serde(default = "default_fixture_name_competition")]
+    pub fixture_name_competition: u64,
+    #[serde(default = "default_fixture_name_phase")]
+    pub fixture_name_phase: u64,
+    #[serde(default = "default_fixture_name_round")]
+    pub fixture_name_round: u64,
+    /// In a `db::STAGE_NAME`: the FM string of its name.
+    #[serde(default = "default_stage_name_text")]
+    pub stage_name_text: u64,
+}
+
+fn default_fixture_bytes() -> u64 {
+    0x58
+}
+
+fn default_result_bytes() -> u64 {
+    0x80
+}
+
+fn default_fixture_home() -> u64 {
+    0x08
+}
+
+fn default_fixture_away() -> u64 {
+    0x10
+}
+
+fn default_fixture_name() -> u64 {
+    0x20
+}
+
+fn default_fixture_date() -> u64 {
+    0x4C
+}
+
+fn default_result_home_goals() -> u64 {
+    0x64
+}
+
+fn default_result_away_goals() -> u64 {
+    0x69
+}
+
+fn default_fixture_name_competition() -> u64 {
+    0x18
+}
+
+fn default_fixture_name_phase() -> u64 {
+    0x20
+}
+
+fn default_fixture_name_round() -> u64 {
+    0x28
+}
+
+fn default_stage_name_text() -> u64 {
+    0x18
 }
 
 /// The sponsorship deals a club holds (see `sponsorship.rs`): the club points at a `(begin, end, capacity)` record whose

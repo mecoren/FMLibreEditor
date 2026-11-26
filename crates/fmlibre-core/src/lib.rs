@@ -20,6 +20,7 @@ mod edit;
 mod export;
 mod familiarity;
 mod filter;
+mod fixtures;
 mod future_transfer;
 mod game;
 mod graphics;
@@ -92,6 +93,7 @@ pub use filter::{
     AttributeBound, ClubFilter, PlayerFilter, PlayerOrder, PlayerSort, StaffFilter, StaffOrder, StaffSort,
     sort_players, sort_staff,
 };
+pub use fixtures::{CupRound, CupTie};
 pub use future_transfer::{AGREED, FutureTransfer};
 pub use game::{GAME_EXE, GAME_PLUGIN, GameInfo, Storefront};
 pub use graphics::{GraphicsCounts, GraphicsIndex, Picture};

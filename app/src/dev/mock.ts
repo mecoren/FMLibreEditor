@@ -3680,9 +3680,22 @@ function stageNow(stages: CompetitionStage[], today: FmDate | null): Competition
       if (running !== undefined) {
         return running;
       }
+      // The next one to be played, then the last one played: a round is the calendar's until the next.
+      const next = dated.find((stage) => stage.startDate !== null && now < dateNumber(stage.startDate));
+      if (next !== undefined) {
+        return next;
+      }
+      const table = stages.find((stage) => stage.rows.length > 0);
       const past = [...dated].reverse().find((stage) => stage.startDate !== null && dateNumber(stage.startDate) <= now);
       if (past !== undefined) {
-        return past;
+        // A stage that ended weeks ago still stands for the calendar; a table takes over once it is months past.
+        const recent = past.endDate === null || now <= dateNumber(addDays(past.endDate, 60));
+        if (recent || table === undefined) {
+          return past;
+        }
+      }
+      if (table !== undefined) {
+        return table;
       }
     }
     return dated[0];

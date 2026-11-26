@@ -11,6 +11,7 @@ use crate::coded::Coded;
 use crate::date::FmDate;
 use crate::details::{PlayerDetails, read_player_details};
 use crate::edit::Field;
+use crate::fixtures::CupRoundsCache;
 use crate::game::{GAME_EXE, GAME_PLUGIN, GameInfo};
 use crate::health::{Check, Health, Lock, STRUCTURE};
 use crate::locate::{DatePlace, Found, Place, find_game_ui, find_retirement_manager, game_date_from};
@@ -186,6 +187,11 @@ pub struct Session {
     pub(crate) cup_stages: Mutex<CachedCupStages>,
     /// Held while those stages are being found: what asks for them meanwhile waits for that pass.
     pub(crate) cup_scan: Mutex<()>,
+    /// The rounds the game's matches make, found once for this save (see `fixtures.rs`). The matches are not pooled,
+    /// so a pass over the game's memory finds them; the pass is not made again until another save is loaded.
+    pub(crate) cup_rounds: Mutex<CupRoundsCache>,
+    /// Held while those rounds are being read: what asks for them meanwhile waits for that pass.
+    pub(crate) cup_rounds_scan: Mutex<()>,
     /// The cities of the game's database, by name, read once the birth city is asked to be picked from them (see
     /// `cities.rs`): none until then, and read again when the game has loaded another save since.
     pub(crate) cities: Mutex<CityCache>,
@@ -269,6 +275,8 @@ impl Session {
             league_scan: Mutex::new(()),
             cup_stages: Mutex::new(None),
             cup_scan: Mutex::new(()),
+            cup_rounds: Mutex::new(None),
+            cup_rounds_scan: Mutex::new(()),
             cities: Mutex::new(None),
             cities_scan: Mutex::new(()),
             retirement_class: OnceLock::new(),
@@ -622,6 +630,8 @@ impl Session {
             league_scan: Mutex::new(()),
             cup_stages: Mutex::new(None),
             cup_scan: Mutex::new(()),
+            cup_rounds: Mutex::new(None),
+            cup_rounds_scan: Mutex::new(()),
             cities: Mutex::new(None),
             cities_scan: Mutex::new(()),
             retirement_class: OnceLock::new(),
