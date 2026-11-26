@@ -168,3 +168,46 @@ quoting addresses that move).
   others.
 - Whether a person's rows are found through an index kept elsewhere. `30046`, read at his person block's `+0x08`, was
   tried and ruled out: it repeats every 0x18 bytes through a table of other values, so it is not a person's index.
+
+## Rechecked on build 26797085 (save of 21 September 2034)
+
+The game was asked again with a player's Career page open (Erling Haaland, UID 29179241, at Paris Saint-Germain):
+
+- The structure whose `0x0339`/`0x0438` pair matches the header below is at `0x1474cdf0680`:
+  `{pointer 0x1474daf3a90, 0x0339, 0x0438, 12, 12, 0, 0x00030000, 0}`, and the pair occurs once in 5,750 MiB of
+  memory. The 0x20-byte blocks after it each point at a dense `u16` **column** (`0x1474daf3a90` starts 16, 10, 8,
+  4, ...), not at a row buffer of 0x88-byte rows: this build's page (or this page) is columnar, and the 26577676
+  notes' row buffer is not here.
+- The record the person points at `+0x108` (`0x1474d42b620`) has lists whose entries point at 0x88-byte packed
+  `u16` records; the first (`0x1474d866da8`) reads 3, 1, 1, 0, 0, 0, 40, 34. Its first 32 bytes occur **once** in
+  memory, at the record itself: the page holds no copy of it, so this record is not one of the page's rows.
+- No pointer from the person to the page's table was found. The page's fields are positional: the `GFLG` containers
+  found (`0x1474d453354`, codes `G>BGL`/`CFDF>FMFRKF` beside the magic; `0x1474d682dd2`, codes `IIDIHI;I@I`) hold
+  type codes, not field names, so reading the page still needs its serialization metadata.
+
+The shortcut of reading a person's seasons off his own records therefore does not hold on this build either, and the
+Career and Milestones pages stay the placeholders they are.
+
+### The Career page of Diego Vilches, read against his person
+
+With Diego Vilches's Career tab open (UID 2002093808, 22, River Plate), the page shows eight seasons:
+
+| Season | Club | Apps | Goals | Assists | Best XI |
+| --- | --- | --- | --- | --- | --- |
+| 2034 | River Plate | 23 | 5 | 2 | 1 |
+| 2033 | River Plate | 30 | 6 | 1 | 1 |
+| 2032 | River Plate | 28 | 9 | 0 | 2 |
+| 2031 | River Plate | 10 | 3 | 0 | 1 |
+| 2031 | Colo-Colo | 20 | 16 | 1 | 1 |
+| 2030 | Colo-Colo | 18 | 2 | 4 | 0 |
+| 2029 | Colo-Colo | 0 | - | - | - |
+| 2028 | Colo-Colo | 0 | - | - | - |
+
+The record the person points at `+0x108` (`0x1474d6365f8`) has 30 lists whose entries point at 0x88-byte records
+(`0x1474dfd9030` first). Read in full, **none of the 30 holds any season's four figures**: the tuples were searched
+as little-endian `u16` at every offset of every record, and only 0,0,0,0 matched. The 0x88 row shape itself does
+occur in memory — three buffers (`0x1474dec15da`, `0x1474df43e32`, `0x1474e2acbb2`) hold
+(instance, appearances, goals, assists, best XI) rows 0x88 apart — but nothing ties a row to a person.
+
+So the person's own records are not the Career page's rows, and the page cannot be attributed to a player without
+the serializer's metadata.
