@@ -293,12 +293,9 @@ impl Timeline {
     /// For each of the players `uids` that a record before `today` holds, his current ability at the record to compare
     /// him with: the oldest of the last `days` days, or the last one where all are older.
     pub fn earlier(&self, uids: &[u32], today: FmDate, days: i64) -> Vec<Earlier> {
-        let before = self.records.partition_point(|&record| record < today);
-        if before == 0 {
+        let Some((oldest, before)) = self.reference_record(today, Some(days)) else {
             return Vec::new();
-        }
-        let from = today.plus_days(-days);
-        let oldest = self.records.partition_point(|&record| record < from).min(before - 1);
+        };
         let field = self.fields.iter().position(|field| field == CURRENT_ABILITY).unwrap_or(0);
         uids.iter()
             .filter_map(|&uid| {
@@ -309,6 +306,42 @@ impl Timeline {
                 Some(Earlier { uid, date: self.records[record], current_ability })
             })
             .collect()
+    }
+
+    /// The same mark for every player the records hold, rather than for named ones: what a whole-career view of who
+    /// gained and lost ability compares against. `days` is how far back the comparison reaches; none reaches back to
+    /// each player's first record.
+    pub fn earlier_all(&self, today: FmDate, days: Option<i64>) -> Vec<Earlier> {
+        let Some((oldest, before)) = self.reference_record(today, days) else {
+            return Vec::new();
+        };
+        let field = self.fields.iter().position(|field| field == CURRENT_ABILITY).unwrap_or(0);
+        self.players
+            .iter()
+            .filter_map(|(&uid, points)| {
+                let record = oldest.max(points.first()?.record as usize);
+                (record < before).then_some(())?;
+                let current_ability = Self::value_at(points, field, record)?;
+                Some(Earlier { uid, date: self.records[record], current_ability })
+            })
+            .collect()
+    }
+
+    /// The record a player is compared with, as the index of the oldest one within `days`, and the index where the
+    /// records before `today` end. None when no record is before `today`.
+    fn reference_record(&self, today: FmDate, days: Option<i64>) -> Option<(usize, usize)> {
+        let before = self.records.partition_point(|&record| record < today);
+        if before == 0 {
+            return None;
+        }
+        let oldest = match days {
+            Some(days) => {
+                let from = today.plus_days(-days);
+                self.records.partition_point(|&record| record < from).min(before - 1)
+            }
+            None => 0,
+        };
+        Some((oldest, before))
     }
 }
 
@@ -441,5 +474,33 @@ mod tests {
         // A record of today is not one to compare with.
         assert_eq!(timeline.earlier(&[7], date(2026, 6, 1), 365)[0].date, date(2026, 3, 1));
         assert!(timeline.earlier(&[7], date(2025, 1, 1), 365).is_empty());
+    }
+
+    #[test]
+    fn everyone_is_compared_from_the_oldest_record_of_the_window() {
+        let mut timeline = Timeline::new();
+        timeline.record(date(2025, 1, 1), 0, [(7, values(90, 160, 0, 10, 10))]);
+        timeline.record(date(2026, 3, 1), 0, [(7, values(100, 160, 0, 10, 10)), (9, values(50, 60, 0, 1, 1))]);
+        timeline.record(date(2026, 6, 1), 0, [(7, values(110, 160, 0, 10, 10)), (9, values(50, 60, 0, 1, 1))]);
+        timeline.record(date(2026, 6, 8), 0, [(11, values(60, 150, 0, 5, 5))]);
+        // The last year reaches back to March for everyone, including the player first recorded in June.
+        let mut all = timeline.earlier_all(date(2026, 7, 1), Some(365));
+        all.sort_by_key(|earlier| earlier.uid);
+        assert_eq!(
+            all,
+            [
+                Earlier { uid: 7, date: date(2026, 3, 1), current_ability: 100 },
+                Earlier { uid: 9, date: date(2026, 3, 1), current_ability: 50 },
+                Earlier { uid: 11, date: date(2026, 6, 8), current_ability: 60 },
+            ]
+        );
+        // No window reaches back to each player's first record.
+        let mut from_the_start = timeline.earlier_all(date(2026, 7, 1), None);
+        from_the_start.sort_by_key(|earlier| earlier.uid);
+        assert_eq!(from_the_start[0], Earlier { uid: 7, date: date(2025, 1, 1), current_ability: 90 });
+        assert_eq!(from_the_start[1], Earlier { uid: 9, date: date(2026, 3, 1), current_ability: 50 });
+        // A record of today is not one to compare with.
+        assert!(timeline.earlier_all(date(2026, 6, 8), None).iter().all(|earlier| earlier.uid != 11));
+        assert!(timeline.earlier_all(date(2025, 1, 1), None).is_empty());
     }
 }
