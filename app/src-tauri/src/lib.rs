@@ -26,7 +26,7 @@ use fmlibre_core::{
     SponsorshipUnavailable, SquadMember, SquadReport, SquadRule, StadiumName, StadiumRename, StaffChange, StaffDetails,
     StaffFilter, StaffIndex, StaffOrder, StaffPlan, StaffSummary, StandingsError, TacticsSet, Target, TemplatePreset,
     TemplateProfile, TemplateQuery, Tie, TieTarget, Timeline, ability_cap, competition_prizes, diagnostics_report,
-    find_game, fold, nations, sort_players, sort_staff, span_days, timeline_values, wanted_ca,
+    find_game, fold, nations, sort_players, sort_staff, span_days, staff_timeline_values, timeline_values, wanted_ca,
 };
 use fmlibre_mem::{Process, find_processes, is_current_process_elevated, list_modules};
 use serde::{Deserialize, Serialize};
@@ -87,6 +87,9 @@ struct Connection {
     history: History,
     /// How the career's players developed, as recorded each week or so of the game's time the app read them.
     records: Records,
+    /// How its members of staff developed, in a file of their own: their UIDs and their attributes are not the
+    /// players'.
+    staff_records: Records,
     /// The mass edit last previewed, until it is applied or replaced.
     mass: Option<PendingMass>,
     /// The next id for a mass-edit preview or batch.
@@ -586,9 +589,9 @@ impl StoredChange {
     }
 }
 
-/// The records of how the players of one career develop (see `fmlibre_core::Timeline`), in a file of its own, named
+/// The records of how the people of one career develop (see `fmlibre_core::Timeline`), in a file of their own, named
 /// as the career's history is. A record is added to its end when one is due, as the lists are read: the file is never
-/// written whole.
+/// written whole. Players and members of staff have a file each, as their UIDs and attributes are their own.
 struct Records {
     /// The file; none without a data folder or a known career, and then nothing is recorded.
     path: Option<PathBuf>,
@@ -599,11 +602,22 @@ impl Records {
     /// The records of the career `save` in `folder`. A record cut short at the end of the file, by a crash say, is
     /// cut off, so that the next one follows the last whole one.
     fn open(folder: Option<&Path>, save: Option<&str>) -> Self {
-        let path = folder.zip(save).map(|(folder, save)| folder.join(timeline_file_name(save)));
+        Self::open_as(folder, save, "", Timeline::new())
+    }
+
+    /// The records of the career's members of staff, in a file of their own besides the players'.
+    fn open_staff(folder: Option<&Path>, save: Option<&str>) -> Self {
+        Self::open_as(folder, save, "staff-", Timeline::staff())
+    }
+
+    /// The records of the career `save` in `folder`, in the file `prefix` names (see `timeline_file_name`), holding the
+    /// fields `timeline` does.
+    fn open_as(folder: Option<&Path>, save: Option<&str>, prefix: &str, timeline: Timeline) -> Self {
+        let path = folder.zip(save).map(|(folder, save)| folder.join(format!("{prefix}{}", timeline_file_name(save))));
         let Some(bytes) = path.as_deref().and_then(|path| std::fs::read(path).ok()) else {
-            return Self { path, timeline: Timeline::new() };
+            return Self { path, timeline };
         };
-        let (timeline, taken) = Timeline::read(&bytes);
+        let (timeline, taken) = Timeline::read_with(&bytes, timeline);
         if taken < bytes.len()
             && let Some(file) = path.as_deref().and_then(|path| OpenOptions::new().write(true).open(path).ok())
         {
@@ -639,16 +653,17 @@ fn timeline_file_name(save: &str) -> String {
 }
 
 /// What a reload keeps of the connection before while the game has the same career: its change log, its history and
-/// the records of its players.
+/// the records of its players and its members of staff.
 struct Kept {
     save: Option<String>,
     log: Vec<LoggedChange>,
     history: History,
     records: Records,
+    staff_records: Records,
 }
 
-/// Where the app keeps the history of each career's changes (see `History`) and the records of how its players
-/// develop (see `Records`); none when it has no data folder.
+/// Where the app keeps the history of each career's changes (see `History`) and the records of how its people develop
+/// (see `Records`); none when it has no data folder.
 #[derive(Clone)]
 struct DataFolders {
     history: Option<PathBuf>,
@@ -806,11 +821,16 @@ impl Connection {
         let staff = StaffIndex::new(staff);
         let clubs = ClubIndex::new(session.clubs()?);
         let nationals = session.national_teams().map(NationalIndex::new);
-        let (history, log, records) = match kept {
-            Some(kept) if kept.save == save => (kept.history, kept.log, kept.records),
+        let (history, log, records, staff_records) = match kept {
+            Some(kept) if kept.save == save => (kept.history, kept.log, kept.records, kept.staff_records),
             _ => {
                 let (history, log) = History::open(folders.history.as_deref(), save.as_deref());
-                (history, log, Records::open(folders.timeline.as_deref(), save.as_deref()))
+                (
+                    history,
+                    log,
+                    Records::open(folders.timeline.as_deref(), save.as_deref()),
+                    Records::open_staff(folders.timeline.as_deref(), save.as_deref()),
+                )
             }
         };
         let next_id = log.iter().filter_map(|logged| logged.batch).max().unwrap_or(0) + 1;
@@ -833,6 +853,7 @@ impl Connection {
             log,
             history,
             records,
+            staff_records,
             mass: None,
             next_id,
             frozen,
@@ -861,10 +882,25 @@ impl Connection {
             && health.passed(Check::Attributes)
     }
 
-    /// Takes the record of the players for the game's date, when one is due (see `Records::take`).
+    /// Whether the members of staff as the lists have them are recorded: the app has a file for the career, the game's
+    /// date is known, and the check of the staff's own values passes. On a build whose layout does not check out
+    /// nothing is recorded, as nothing is written there.
+    fn records_staff(&self) -> bool {
+        let health = self.session.health();
+        self.staff_records.path.is_some() && self.session.game_date().is_some() && health.passed(Check::Staff)
+    }
+
+    /// Takes the record of the players and of the members of staff for the game's date, when one is due (see
+    /// `Records::take`).
     fn take_record(&mut self) {
-        if let Some(date) = self.session.game_date().filter(|_| self.records_players()) {
+        let Some(date) = self.session.game_date() else {
+            return;
+        };
+        if self.records_players() {
             self.records.take(date, self.players.iter().map(|player| (player.uid, timeline_values(player))));
+        }
+        if self.records_staff() {
+            self.staff_records.take(date, self.staff.iter().map(|member| (member.uid, staff_timeline_values(member))));
         }
     }
 
@@ -3840,9 +3876,9 @@ async fn reload(
     let path = file.0.clone();
     let folders = DataFolders::clone(&folders);
     let (connection, refrozen) = tauri::async_runtime::spawn_blocking(move || -> Result<_, Failure> {
-        let Connection { mut session, save, frozen, log, history, records, .. } = old;
+        let Connection { mut session, save, frozen, log, history, records, staff_records, .. } = old;
         session.find_missing_arrays();
-        let kept = Kept { save: save.clone(), log, history, records };
+        let kept = Kept { save: save.clone(), log, history, records, staff_records };
         let mut connection = Connection::load(session, &folders, Some(kept))?;
         if connection.save == save {
             connection.frozen = frozen;
@@ -4541,6 +4577,33 @@ fn squad_progress(state: State<'_, AppState>, uids: Vec<u32>) -> Result<Vec<Earl
         Some(today) => connection.records.timeline.earlier(&uids, today, PROGRESS_DAYS),
         None => Vec::new(),
     })
+}
+
+/// How a member of staff's abilities and attributes went, for his profile.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StaffProgress {
+    /// The records that hold him and what he is now (see `fmlibre_core::Progress`): what he is now alone, on the
+    /// game's date, while there is no record of him. Nothing where the game's date is not known.
+    #[serde(flatten)]
+    progress: Progress,
+    /// Whether the app keeps records of this career's members of staff: not without a data folder, a manager of the
+    /// user's in the save, or the check of the staff's values.
+    recording: bool,
+}
+
+/// How the member of staff with `uid` developed, from the records of the career (see `Records`). Reads no memory: what
+/// he is now is what the lists have of him.
+#[tauri::command]
+fn staff_progress(state: State<'_, AppState>, uid: u32) -> Result<StaffProgress, Failure> {
+    let guard = state.0.lock()?;
+    let connection = guard.as_ref().ok_or_else(not_connected)?;
+    let member = connection.staff.get(uid).ok_or_else(|| not_found(Entity::Staff, uid))?;
+    let progress = match connection.session.game_date() {
+        Some(today) => connection.staff_records.timeline.progress(uid, today, &staff_timeline_values(member)),
+        None => Progress { dates: Vec::new(), series: BTreeMap::new() },
+    };
+    Ok(StaffProgress { progress, recording: connection.records_staff() })
 }
 
 /// Which way a player moved on the development leaderboard.
@@ -6799,6 +6862,7 @@ pub fn run() {
             squad_progress,
             development_movers,
             staff_details,
+            staff_progress,
             club_details,
             list_nations,
             list_competitions,
@@ -7143,6 +7207,41 @@ mod tests {
         assert!(Records::open(Some(&folder), Some("Steam:2")).timeline.is_empty());
         let mut nowhere = Records::open(None, career);
         nowhere.take(date(1), player(100));
+        assert!(nowhere.timeline.is_empty());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn the_staff_records_are_kept_apart_from_the_players() {
+        let folder = test_folder("staff-timeline");
+        let career = Some("Steam:1");
+        let date = |day| FmDate { year: 2026, month: 7, day };
+        std::fs::create_dir_all(&folder).expect("the folder");
+
+        let mut players = Records::open(Some(&folder), career);
+        let mut staff = Records::open_staff(Some(&folder), career);
+        assert_eq!(
+            staff.path.as_deref().and_then(Path::file_name).map(|name| name.to_string_lossy().into_owned()),
+            Some("staff-Steam-1.jsonl.gz".to_owned())
+        );
+        players.take(date(1), [(7, vec![Some(100), Some(160)])]);
+        staff.take(date(1), [(9, vec![Some(80), Some(100), Some(10)])]);
+
+        // Each file holds its own people: the player's record names 7, the staff's names 9.
+        let player_file = std::fs::read(players.path.as_ref().expect("the players' file")).expect("read");
+        let (players, _) = Timeline::read(&player_file);
+        assert_eq!(players.progress(7, date(10), &[Some(100), Some(160)]).dates.len(), 2);
+        assert_eq!(players.progress(9, date(10), &[Some(80)]).dates, [date(10)]);
+
+        let staff_file = std::fs::read(staff.path.as_ref().expect("the staff's file")).expect("read");
+        let (staff, _) = Timeline::read_with(&staff_file, Timeline::staff());
+        assert_eq!(staff.progress(9, date(10), &[Some(80), Some(100), Some(10)]).dates.len(), 2);
+        assert_eq!(staff.progress(7, date(10), &[Some(100)]).dates, [date(10)]);
+
+        // Another career has its own file; without a folder or a career nothing is kept.
+        assert!(Records::open_staff(Some(&folder), Some("Steam:2")).timeline.is_empty());
+        let mut nowhere = Records::open_staff(None, career);
+        nowhere.take(date(1), [(9, vec![Some(80)])]);
         assert!(nowhere.timeline.is_empty());
         let _ = std::fs::remove_dir_all(&folder);
     }
