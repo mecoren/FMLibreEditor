@@ -39,6 +39,7 @@ mod own_memory;
 mod players;
 mod prize_money;
 mod profile;
+mod recipes;
 mod records;
 mod relations;
 mod retirement;
@@ -66,7 +67,7 @@ mod transfer;
 mod tree;
 mod youth_intake;
 
-pub use arranged::{Arranged, ArrangedPlan};
+pub use arranged::{Arranged, ArrangedPlan, LoanDeal, season_loan_end};
 pub use calibrate::{ArrayRef, EntityArrays, calibrate};
 pub use cities::{CitiesError, CityPage};
 pub use clauses::{
@@ -85,7 +86,7 @@ pub use details::{
     ATTRIBUTE_GROUPS, Attribute, Clause, Concern, ConcernSubject, Contract, International, PERSONALITY, POSITIONS,
     PlayerDetails, Reputation, read_player_details,
 };
-pub use diagnostics::{date_line, diagnostics_report, retirement_line, saves_loaded_line};
+pub use diagnostics::{date_line, diagnostics_report, layout_line, manager_line, retirement_line, saves_loaded_line};
 pub use edit::{Change, EditError, Entity, Field, Kind, LOAN_EXPIRES, LOAN_OPTION_FEE, Scale, Target, fields};
 pub use export::{ChangeRow, ExportFormat, ExportHeader, Exported, export_changes};
 pub use familiarity::{Familiarity, TacticsPlan, TacticsSet, TrainingHistory};
@@ -105,13 +106,17 @@ pub use health::{Check, CheckResult, DateEvidence, DateFit, Health, Lock, STRUCT
 pub use index::{Listed, SearchIndex};
 pub use loans::{LoanDetails, LoanEnd, LoanTerms};
 pub use locate::{
-    DatePlace, Found, NEAR_GUESS, Place, date_candidates, date_guesses, game_ui_guesses, holds_game_ui,
-    holds_retirement_manager, retirement_guesses, search_game_ui, search_retirement_manager,
+    DatePlace, Found, Manager, NEAR_GUESS, Place, date_candidates, date_guesses, game_ui_guesses, holds_game_ui,
+    holds_manager, holds_retirement_manager, manager_guesses, retirement_guesses, search_game_ui, search_manager,
+    search_retirement_manager,
 };
 pub use mass::{Operation, Plan, Planned, Skipped};
 pub use medical::{Ban, HealPlan, Healed, Injury, LiftPlan, Lifted};
 pub use names::{LONGEST_PERSON_NAME, NameChange, NameKind, PersonNames};
-pub use national::{NationalIndex, NationalSide, NationalTeamSummary, NationalUnavailable, OTHER_KINDS, SENIOR_KIND};
+pub use national::{
+    FederationMember, NationDetails, NationalIndex, NationalSide, NationalTeamSummary, NationalUnavailable,
+    OTHER_KINDS, SENIOR_KIND,
+};
 pub use object_pool::ObjectPool;
 pub use players::{Nation, PLAYABLE_RATING, PlayerIndex, PlayerSummary, is_woman, nations, read_players};
 pub use prize_money::{
@@ -120,9 +125,10 @@ pub use prize_money::{
 };
 pub use profile::{
     ArrayRvas, BuildProfile, ContractLayout, GameLayout, Layout, LayoutOverrides, PlayerLayout, PluginFingerprint,
-    ProfileNotes, SelectionLayout, StaffLayout, TacticLayout, TacticsLayout, built_in_profiles, layout_for, layout_of,
-    profile_for, profile_text,
+    ProfileNotes, SelectionLayout, StaffLayout, TacticLayout, TacticsLayout, built_in_profiles, layout_for,
+    layout_lender, layout_of, profile_for, profile_text,
 };
+pub use recipes::{Kept, LeftOut, RECIPES, Recipe, RecipeError, RecipePlan, Subject, recipe};
 pub use relations::{HOMEGROWN_RULES, Relation, RelationPlan, RelationSet, Tie, TieTarget};
 pub use retirement::{PlannedRetirement, RetirementPlan, RetirementSet};
 pub use rules::{
@@ -142,7 +148,7 @@ pub use scouting::{
 pub use session::{ArraySource, IGNORE_PROFILES, SaveVouched, Session, SessionError, find_game, profiles_ignored};
 pub use signing::NewContract;
 pub use sponsorship::{Sponsorship, SponsorshipReadError, SponsorshipUnavailable, kind_name as sponsorship_kind_name};
-pub use squad::{CaptainPlan, CaptainRole, CaptainSet, ClubTeam, Loan, SquadMember};
+pub use squad::{CaptainPlan, CaptainRole, CaptainSet, ClubTeam, LinkedTeam, Loan, SquadMember};
 pub use squad_report::{Departure, DepartureAction, DepartureReason, DepthLine, DepthPlayer, DepthStatus, SquadReport};
 pub use stadium_name::{StadiumName, StadiumRename};
 pub use staff::{

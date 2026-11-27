@@ -216,11 +216,11 @@ export function GraphicsStatus() {
       {graphics.phase === "reading" ? (
         <p className="sidebar-note">{text.reading}</p>
       ) : info !== null && hasPictures(info.counts) ? (
-        <p className="sidebar-note" title={info.root ?? undefined}>
+        <p className="sidebar-note" data-tip={info.root ?? undefined}>
           {text.summary(info.counts)}
         </p>
       ) : (
-        <p className="sidebar-note" title={[text.noneHint, info?.root].filter(Boolean).join("\n")}>
+        <p className="sidebar-note" data-tip={[text.noneHint, info?.root].filter(Boolean).join("\n")}>
           {text.none}
         </p>
       )}

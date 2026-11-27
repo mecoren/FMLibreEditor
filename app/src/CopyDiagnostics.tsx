@@ -62,14 +62,14 @@ export function CopyDiagnostics(props: { className?: string; variant?: "outline"
           variant === "link" && "h-auto p-0 text-sm leading-[inherit] font-normal text-link underline",
           props.className,
         )}
-        title={text.copyTitle}
+        data-tip={text.copyTitle}
         disabled={phase === "copying"}
         onClick={() => void copy()}
       >
         {phase === "copied" ? text.copied : text.copy}
       </Button>
       {error && (
-        <span className="copy-diagnostics-error" role="alert" title={error}>
+        <span className="copy-diagnostics-error" role="alert" data-tip={error}>
           {error}
         </span>
       )}
