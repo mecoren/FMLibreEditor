@@ -186,6 +186,9 @@ const errors: ErrorTexts = {
   "setup.steamRunning": () =>
     "Steam is running, so FM27's launch options were left alone; the bridge itself is installed. Quit Steam and " +
     "try again, or enter the launch option in Steam yourself.",
+  "player.notInjured": () => "He has no injury to heal.",
+  "player.noCohesion": () => "The editor cannot read his cohesion with his club: this version of the game has not been checked for it, or he has no entry for the club.",
+  "player.noTactics": () => "The editor cannot read how well he knows his club's tactic: this version of the game has not been checked for it, or his team does not play a tactic you pick.",
 };
 
 /**
@@ -813,6 +816,8 @@ export const en = {
     maxAttributesUndone: (count: number) => (count === 0 ? "Nothing was undone" : `Undid ${changeCount(count)}`),
     undoMax: "Undo",
     undoMaxTitle: "Write his old attributes back to the game",
+    atHisBest: "At his best",
+    atHisBestTitle: "Heal him, inspire him, rest him, and set his cohesion with his club and how well he knows its tactic to their best; one Undo takes it back",
     /** Freezing his attributes, while the game can be written to, and what that does. */
     freezeAttributes: "Freeze attributes",
     freezeAttributesNote:

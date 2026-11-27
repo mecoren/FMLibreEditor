@@ -491,6 +491,9 @@ const errors: ErrorTexts = {
   "recipe.ageUnknown": () => "L'âge du joueur n'est pas connu, et cette recette en dépend.",
   "recipe.outOfDate": () => "Cet aperçu n'est plus à jour. Rouvrez la recette.",
   "mass.outOfDate": () => "Cet aperçu n'est plus à jour. Relancez l'aperçu de la modification groupée.",
+  "player.notInjured": () => "Il n'a aucune blessure à soigner.",
+  "player.noCohesion": () => "L'éditeur ne peut pas lire sa cohésion avec le club : cette version du jeu n'a pas été vérifiée pour cela, ou il n'a pas d'entrée pour le club.",
+  "player.noTactics": () => "L'éditeur ne peut pas lire à quel point il connaît la tactique de son club : cette version du jeu n'a pas été vérifiée pour cela, ou son équipe ne joue pas une tactique que vous choisissez.",
 };
 
 export const fr: Strings = {
@@ -961,6 +964,8 @@ export const fr: Strings = {
       count === 0 ? "Rien n'a été annulé" : `${changes(count)} annulée${agree(count)}`,
     undoMax: "Annuler",
     undoMaxTitle: "Réécrire ses anciens attributs dans le jeu",
+    atHisBest: "Au maximum",
+    atHisBestTitle: "Le soigne, l'inspire et le régénère, cohésion avec le club et connaissance de la tactique au maximum ; « Annuler » défait tout",
     freezeAttributes: "Bloquer les attributs",
     freezeAttributesNote:
       "Ses attributs ne baissent pas tant que l'application est ouverte et connectée\u00a0; les progrès comptent toujours",

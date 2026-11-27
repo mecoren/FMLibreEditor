@@ -1,6 +1,7 @@
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AbilityRadar } from "./AbilityRadar";
+import { AtHisBest } from "./AtHisBest";
 import { AttributeActions } from "./AttributeActions";
 import { ClauseList } from "./ClauseList";
 import { CompareToggle } from "./Comparison";
@@ -377,6 +378,8 @@ function ProfileBody({ details, progress, panel, radar }: ProfileBodyProps) {
     <div className="profile-overview" role="tabpanel" id={panel.id} aria-labelledby={panel.labelledBy}>
       {editing && <TemplateActions details={details} />}
       <AttributeActions entity="player" details={details} />
+      {/* The actions of the squad tab's Team at its best, for him alone, while the profile is read. */}
+      <AtHisBest details={details} />
 
       <div className="profile-pair">
         <div className="profile-columns">

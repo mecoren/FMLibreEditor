@@ -285,6 +285,9 @@ const errors: ErrorTexts = {
   "recipe.ageUnknown": () => "この選手の年齢がわからないため、年齢をもとにするこのレシピは使えません。",
   "recipe.outOfDate": () => "このプレビューは最新ではありません。レシピをもう一度開いてください。",
   "mass.outOfDate": () => "このプレビューは最新ではありません。一括編集のプレビューをもう一度実行してください。",
+  "player.notInjured": () => "治すべき負傷はありません。",
+  "player.noCohesion": () => "エディターはクラブとの連携を読み取れません：このバージョンのゲームで未確認か、クラブとの連携の記録がありません。",
+  "player.noTactics": () => "クラブの戦術をどれだけ理解しているか読み取れません：このバージョンのゲームではまだ確認されていないか、チームがあなたの選んだ戦術を使っていません。",
 };
 
 /** The kinds of contract clauses and bonuses, by the codes contracts hold them as (see `en.ts`). */
@@ -856,6 +859,8 @@ export const ja: Strings = {
     maxAttributesUndone: (count: number) => (count === 0 ? "元に戻したものはありません" : `${changeCount(count)}を元に戻しました`),
     undoMax: "元に戻す",
     undoMaxTitle: "元の能力値をゲームに書き戻します",
+    atHisBest: "万全の状態に",
+    atHisBestTitle: "治療・鼓舞・回復を行い、クラブとの連携と戦術の理解を最大化します。「元に戻す」1回で取り消せます",
     freezeAttributes: "能力値を固定",
     freezeAttributesNote: "アプリを開いて接続している間、能力値は下がりません。上がった分は残ります",
     maxStaffAttributesTitle: "このスタッフの能力値をすべて最高（20）にします",

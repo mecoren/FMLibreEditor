@@ -14,7 +14,7 @@ import { formatNumber } from "./format";
 import { intlLocale, strings } from "./i18n";
 import type { Strings } from "./i18n/en";
 import { ruleFieldLabel } from "./squadRules";
-import type { CaptainRole, City, EditEntity, Nation } from "./types";
+import type { CaptainRole, City, EditEntity, Nation, TeamAction } from "./types";
 
 export const ATTRIBUTE_LABELS = strings.attributes;
 
@@ -224,6 +224,29 @@ export function nationalTeamLabel(kind: number): string {
 
 /** A club's squad: the tab of its profile with its teams' players, the actions on a team and the captains. */
 export const squadText = strings.squad;
+
+/** The name of a step of Team at its best or Destroy, for one it left out: its button's, or Destroy's for it. */
+export function teamActionName(action: TeamAction): string {
+  switch (action) {
+    case "heal":
+      return squadText.healAll(0);
+    case "inspire":
+      return squadText.inspireAll;
+    case "refresh":
+      return squadText.refreshAll;
+    case "maxCohesion":
+      return squadText.maxCohesion;
+    case "maxTactics":
+      return squadText.maxTactics;
+    case "demoralize":
+    case "exhaust":
+    case "minCohesion":
+    case "minTactics":
+      return squadText.destroySteps[action];
+    default:
+      return action;
+  }
+}
 
 /** CA growth: the tab of the watched players, each climbing to his potential a day at a time. */
 export const growthText = strings.growth;

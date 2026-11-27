@@ -234,7 +234,10 @@ before trusting them.
 - [x] Team at its best in the squad tab: Heal all, Inspire all, Refresh all, Max cohesion and Max tactics as one
   team action and one batch, undone with one Undo; attributes and bans stay. A step that cannot run (nobody
   injured, a lock, a build where Max tactics is off) is skipped and named, and the others still run (#227).
-- [ ] Team at its best for one player, in his profile.
+- [x] Team at its best for one player, in his profile: At his best does the five steps of the squad tab's Team at its
+  best — Heal, Inspire, Refresh, Max cohesion and Max tactics — for him alone, as one batch, undone with one Undo. A
+  step that cannot run (no injury to heal, no cohesion or tactic knowledge the build lets the editor read, a lock) is
+  skipped and named, and the others still run.
 - [x] Recipes: named sets of edits to one player or one club, worked out as one plan from the values the game holds,
   previewed value by value, written as one batch and undone with one Undo. They are data (`RECIPES` in
   `recipes.rs`): steps over the fields the editor already writes, each a floor (or a ceiling, where lower is better)

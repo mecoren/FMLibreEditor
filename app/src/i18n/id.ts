@@ -280,6 +280,9 @@ const errors: ErrorTexts = {
   "recipe.ageUnknown": () => "Usia pemain tidak diketahui, padahal resep ini bergantung padanya.",
   "recipe.outOfDate": () => "Pratinjau ini sudah usang. Buka lagi resepnya.",
   "mass.outOfDate": () => "Pratinjau ini sudah usang. Buat ulang pratinjau edit massal.",
+  "player.notInjured": () => "Tidak ada cedera yang perlu disembuhkan.",
+  "player.noCohesion": () => "Editor tidak dapat membaca kekompakannya dengan klub: versi game ini belum diperiksa untuk itu, atau ia tidak memiliki kekompakan dengan klub.",
+  "player.noTactics": () => "Editor tidak dapat membaca seberapa baik ia mengenal taktik klubnya: versi game ini belum diperiksa untuk itu, atau timnya tidak memakai taktik yang Anda pilih.",
 };
 
 const CLAUSE_NAMES_ID: Partial<Record<number, string>> = {
@@ -835,6 +838,8 @@ export const id: Strings = {
       count === 0 ? "Tidak ada yang diurungkan" : `${changeCount(count)} diurungkan`,
     undoMax: "Urungkan",
     undoMaxTitle: "Tulis kembali atribut lamanya ke game",
+    atHisBest: "Dalam kondisi prima",
+    atHisBestTitle: "Menyembuhkan, menginspirasi, dan menyegarkan dia, kekompakan dengan klub dan pemahaman taktik maksimal; satu “Urungkan” membatalkannya",
     freezeAttributes: "Bekukan atribut",
     freezeAttributesNote: "Atributnya tidak menurun selama aplikasi terbuka dan terhubung; peningkatan tetap dihitung",
     maxStaffAttributesTitle: "Atur setiap atribut staf ini ke nilai terbaiknya: 20",

@@ -290,6 +290,9 @@ const errors: ErrorTexts = {
   "recipe.ageUnknown": () => "Oyuncunun yaşı bilinmiyor; bu tarif yaşa göre çalışır.",
   "recipe.outOfDate": () => "Bu önizleme eskidi. Tarifi yeniden açın.",
   "mass.outOfDate": () => "Bu önizleme eskidi. Toplu düzenlemeyi yeniden önizleyin.",
+  "player.notInjured": () => "İyileştirilecek bir sakatlığı yok.",
+  "player.noCohesion": () => "Editör onun kulüple uyumunu okuyamıyor: oyunun bu sürümü bunun için kontrol edilmedi ya da onun kulüple uyumu yok.",
+  "player.noTactics": () => "Editör onun kulübünün taktiğini ne kadar iyi bildiğini okuyamıyor: oyunun bu sürümü bunun için kontrol edilmedi ya da takımı sizin seçtiğiniz bir taktiği oynamıyor.",
 };
 
 const TRAIT_NAMES_TR: readonly string[] = [
@@ -861,6 +864,8 @@ export const tr: Strings = {
     maxAttributesUndone: (count) => (count === 0 ? "Hiçbir şey geri alınmadı" : `${changes(count)} geri alındı`),
     undoMax: "Geri al",
     undoMaxTitle: "Eski özelliklerini oyuna geri yaz",
+    atHisBest: "En iyi hâline getir",
+    atHisBestTitle: "Onu iyileştirir, moral verir, dinlendirir; kulüple uyumunu ve taktik bilgisini tamamlar; tek “Geri al” hepsini geri alır",
     freezeAttributes: "Özellikleri dondur",
     freezeAttributesNote: "Uygulama açık ve oyuna bağlıyken özellikleri düşmez; gelişmeler yine sayılır",
     maxStaffAttributesTitle: "Bu personelin bütün özelliklerini en iyiye çıkar: 20",

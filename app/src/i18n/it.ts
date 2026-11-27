@@ -448,6 +448,9 @@ const errors: ErrorTexts = {
   "recipe.ageUnknown": () => "L'età del giocatore non è nota, e questa ricetta dipende da essa.",
   "recipe.outOfDate": () => "Questa anteprima non è più aggiornata. Apri di nuovo la ricetta.",
   "mass.outOfDate": () => "Questa anteprima non è più aggiornata. Genera di nuovo l'anteprima della modifica multipla.",
+  "player.notInjured": () => "Non ha infortuni da curare.",
+  "player.noCohesion": () => "L'editor non riesce a leggere il suo affiatamento con la società: questa versione del gioco non è stata verificata, oppure lui non ha affiatamento con la società.",
+  "player.noTactics": () => "L'editor non riesce a leggere quanto bene conosce la tattica della sua squadra: questa versione del gioco non è stata verificata, oppure la squadra non gioca una tattica scelta da te.",
 };
 
 export const it: Strings = {
@@ -916,6 +919,8 @@ export const it: Strings = {
       count === 0 ? "Non è stato annullato nulla" : `${changes(count)} annullat${feminine(count)}`,
     undoMax: "Ripristina",
     undoMaxTitle: "Riscrive nel gioco i suoi attributi di prima",
+    atHisBest: "Al top",
+    atHisBestTitle: "Lo guarisce, lo motiva e lo rigenera, massimo affiatamento con la società e conoscenza della tattica; un solo Ripristina annulla",
     freezeAttributes: "Congela gli attributi",
     freezeAttributesNote:
       "I suoi attributi non peggiorano finché l'app è aperta e connessa; i miglioramenti contano lo stesso",

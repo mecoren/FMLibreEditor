@@ -293,6 +293,9 @@ const errors: ErrorTexts = {
   "mass.tooMany": (p) => `共有 ${p.count} 个结果。批量编辑一次最多处理 ${p.limit} 个，请缩小搜索或筛选范围。`,
   "export.noFolder": () => "没有可导出到的文件夹。",
   "export.notExported": () => "这不是 FMLibreEditor 导出的文件。",
+  "player.notInjured": () => "他没有需要治疗的伤病。",
+  "player.noCohesion": () => "无法读取他与俱乐部的凝聚力：此游戏版本尚未验证该功能，或他没有该俱乐部的凝聚力记录。",
+  "player.noTactics": () => "无法读取他对本队战术的熟悉程度：此游戏版本尚未验证该功能，或这支球队使用的不是你选择的战术。",
 };
 
 /**
@@ -910,6 +913,8 @@ export const zhCN: Strings = {
     maxAttributesUndone: (count: number) => (count === 0 ? "没有可撤销的改动" : `已撤销 ${changeCount(count)}`),
     undoMax: "撤销",
     undoMaxTitle: "将该球员原有的属性值写回游戏",
+    atHisBest: "状态拉满",
+    atHisBestTitle: "一键治疗、鼓舞、恢复他，并把与俱乐部的凝聚力和战术熟悉度拉满；点一次“撤销”即可全部撤回。",
     /** Freezing his attributes, while the game can be written to, and what that does. */
     freezeAttributes: "锁定属性",
     freezeAttributesNote: "应用保持打开并连接时，球员属性不会下降；属性提升仍会保留。",

@@ -6613,6 +6613,147 @@ fn team_action(state: State<'_, AppState>, club: u32, team: usize, action: TeamA
     }
 }
 
+/// At his best, in his profile: heals him, inspires him, refreshes him, and with the club he plays for sets his cohesion
+/// with it and how well he knows its tactic to their best. The changes are logged as one batch, which `undo_batch` undoes.
+/// A step that cannot run is left out and named, and the others still run.
+#[tauri::command]
+fn player_at_his_best(state: State<'_, AppState>, uid: u32) -> Result<TeamReport, Failure> {
+    let mut guard = state.0.lock()?;
+    let connection = guard.as_mut().ok_or_else(not_connected)?;
+    // A copy, for the log can be written while it is in use.
+    let player = connection.players.get(uid).cloned().ok_or_else(|| not_found(Entity::Player, uid))?;
+    let club = player.club_uid.and_then(|club| connection.clubs.get(club).cloned());
+    let batch = connection.fresh_id();
+    Ok(player_steps(connection, &player, club.as_ref(), batch))
+}
+
+/// The steps of Team at its best for one player, under the one batch `batch`; a step that cannot run is left out and
+/// named, and the others still run.
+fn player_steps(
+    connection: &mut Connection,
+    player: &PlayerSummary,
+    club: Option<&ClubSummary>,
+    batch: u32,
+) -> TeamReport {
+    let mut done = TeamReport::from(MassReport { batch, applied: 0, failed: Vec::new() });
+    for &action in &AT_ITS_BEST {
+        let ran = match action {
+            TeamAction::Heal => heal_him(connection, player, batch),
+            TeamAction::MaxCohesion => max_his_cohesion(connection, player, club, batch),
+            TeamAction::MaxTactics => max_his_tactics(connection, player, club, batch),
+            _ => write_his_values(connection, player, action, batch),
+        };
+        match ran {
+            Ok(report) => {
+                done.report.applied += report.applied;
+                done.report.failed.extend(report.failed);
+            }
+            Err(reason) => done.skipped.push(SkippedStep { action, reason }),
+        }
+    }
+    done
+}
+
+/// Heals every current injury of `player`, logged under `batch`; left out where he has none to heal.
+fn heal_him(connection: &mut Connection, player: &PlayerSummary, batch: u32) -> Result<MassReport, Failure> {
+    let healed = match connection.session.plan_heal(player) {
+        Ok(plan) => connection.session.apply_heal(&plan),
+        Err(MoveError::NotInjured) => return Err(Failure::new("player.notInjured", "he has no injury to heal")),
+        Err(err) => return Err(err.into()),
+    }?;
+    connection.log_heal(healed, Some(batch));
+    Ok(MassReport { batch, applied: 1, failed: Vec::new() })
+}
+
+/// Inspire's morale and happiness, or Refresh's energy and sharpness, for `player` alone, logged under `batch`, as an
+/// action on the team of one writes them.
+fn write_his_values(
+    connection: &mut Connection,
+    player: &PlayerSummary,
+    action: TeamAction,
+    batch: u32,
+) -> Result<MassReport, Failure> {
+    let values: &[(&str, Operation)] = match action {
+        // Morale at its best, and the reasons to be unhappy gone.
+        TeamAction::Inspire => {
+            &[("morale", Operation::Set { value: 20 }), ("contract.unhappiness", Operation::Set { value: 0 })]
+        }
+        // Rested as the game rests a player: full energy and sharpness, and jadedness at its least.
+        _ => &[
+            ("condition", Operation::Set { value: 10_000 }),
+            ("match_sharpness", Operation::Set { value: 10_000 }),
+            ("jadedness", Operation::Set { value: -500 }),
+        ],
+    };
+    let operations = values
+        .iter()
+        .map(|&(key, operation)| Ok((connection.session.field(Entity::Player, key)?, operation)))
+        .collect::<Result<Vec<_>, EditError>>()?;
+    let targets = [(player.target(), player.name.clone())];
+    let plan = connection.session.plan_mass_edit(&targets, &operations)?;
+    Ok(connection.write_planned(Entity::Player, plan.planned, batch))
+}
+
+/// Sets his cohesion with his club to its best, 100, logged under `batch`; left out where the editor cannot read it.
+fn max_his_cohesion(
+    connection: &mut Connection,
+    player: &PlayerSummary,
+    club: Option<&ClubSummary>,
+    batch: u32,
+) -> Result<MassReport, Failure> {
+    let (_, best) = COHESION_RANGE;
+    let Some(summary) = club else {
+        return Err(Failure::new("player.noCohesion", "the editor cannot read his cohesion with his club"));
+    };
+    let planned = connection.session.plan_cohesion(player, summary, best);
+    let set = match planned {
+        Ok(Some(plan)) if plan.before >= best => return Ok(MassReport { batch, applied: 0, failed: Vec::new() }),
+        Ok(Some(plan)) => connection.session.apply_cohesion(&plan)?,
+        Ok(None) => {
+            return Err(Failure::new("player.noCohesion", "the editor cannot read his cohesion with his club"));
+        }
+        Err(err) => return Err(err.into()),
+    };
+    connection.log_cohesion(set, Some(batch));
+    Ok(MassReport { batch, applied: 1, failed: Vec::new() })
+}
+
+/// Sets how well he knows the tactic of the club he plays for to its best, logged under `batch`; left out where the editor
+/// cannot read it, or the game keeps no record of it for him.
+fn max_his_tactics(
+    connection: &mut Connection,
+    player: &PlayerSummary,
+    club: Option<&ClubSummary>,
+    batch: u32,
+) -> Result<MassReport, Failure> {
+    let no_tactics = || Failure::new("player.noTactics", "the editor cannot read how well he knows his club's tactic");
+    let Some(summary) = club else {
+        return Err(no_tactics());
+    };
+    // The team of his club that lists him: his place in its tactic is what Max tactics reads.
+    let team = connection
+        .session
+        .club_teams(summary, &connection.players)?
+        .into_iter()
+        .find(|team| team.players.iter().any(|member| member.uid == player.uid))
+        .map(|team| team.index);
+    let Some(index) = team else {
+        return Err(no_tactics());
+    };
+    let Some(plans) = connection.session.plan_max_tactics(summary, index, &connection.players)? else {
+        return Err(no_tactics());
+    };
+    let Some(plan) = plans.iter().find(|plan| plan.player == player.uid) else {
+        return Err(no_tactics());
+    };
+    if !plan.writes() {
+        return Ok(MassReport { batch, applied: 0, failed: Vec::new() });
+    }
+    let set = connection.session.apply_tactics(plan)?;
+    connection.log_tactics(set, Some(batch));
+    Ok(MassReport { batch, applied: 1, failed: Vec::new() })
+}
+
 /// Team at its best or Destroy: every one of `steps` under the one batch `batch`, so one Undo takes them all back. A
 /// step that cannot run (nobody injured, a lock, a part of the game this version has not been checked for, a team whose
 /// tactic no human picks) is left out and named, and the others still run.
@@ -7405,6 +7546,7 @@ pub fn run() {
             move_club_staff,
             staff_jobs,
             heal_player,
+            player_at_his_best,
             lift_bans,
             keep_playing,
             change_tie,

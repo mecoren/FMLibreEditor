@@ -406,6 +406,9 @@ const errors: ErrorTexts = {
   "recipe.ageUnknown": () => "No se conoce la edad del jugador, y esta receta depende de ella.",
   "recipe.outOfDate": () => "Esta vista previa está desfasada. Vuelve a abrir la receta.",
   "mass.outOfDate": () => "Esta vista previa está desfasada. Vuelve a generar la vista previa de la edición masiva.",
+  "player.notInjured": () => "No tiene ninguna lesión que curar.",
+  "player.noCohesion": () => "El editor no puede leer su cohesión con el club: esta versión del juego no se ha comprobado, o él no tiene cohesión con el club.",
+  "player.noTactics": () => "El editor no puede leer lo bien que conoce la táctica de su club: esta versión del juego no se ha comprobado, o su equipo no juega una táctica que elijas.",
 };
 
 export const es: Strings = {
@@ -873,6 +876,8 @@ export const es: Strings = {
       count === 0 ? "No se ha deshecho nada" : count === 1 ? "1 cambio deshecho" : `${format(count)} cambios deshechos`,
     undoMax: "Deshacer",
     undoMaxTitle: "Volver a escribir en el juego sus atributos anteriores",
+    atHisBest: "Al máximo",
+    atHisBestTitle: "Lo cura, lo motiva y lo recupera, y lleva al máximo su cohesión con el club y su conocimiento de la táctica; un «Deshacer» lo revierte",
     freezeAttributes: "Congelar los atributos",
     freezeAttributesNote:
       "Sus atributos no empeoran mientras la aplicación esté abierta y conectada; las mejoras siguen contando",

@@ -429,6 +429,9 @@ const errors: ErrorTexts = {
   "recipe.ageUnknown": () => "선수의 나이를 알 수 없습니다. 이 레시피는 나이를 기준으로 합니다.",
   "recipe.outOfDate": () => "이 미리보기는 더 이상 최신이 아닙니다. 레시피를 다시 여세요.",
   "mass.outOfDate": () => "이 미리보기는 더 이상 최신이 아닙니다. 일괄 편집 미리보기를 다시 실행하세요.",
+  "player.notInjured": () => "치료할 부상이 없습니다.",
+  "player.noCohesion": () => "클럽과의 결속력을 읽을 수 없습니다. 이 게임 버전에서 아직 확인되지 않았거나, 클럽에 대한 결속력 항목이 없습니다.",
+  "player.noTactics": () => "클럽 전술을 얼마나 익혔는지 읽을 수 없습니다. 이 게임 버전에서 아직 확인되지 않았거나, 팀이 직접 고른 전술을 쓰지 않습니다.",
 };
 
 export const ko: Strings = {
@@ -885,6 +888,8 @@ export const ko: Strings = {
     maxAttributesUndone: (count) => (count === 0 ? "되돌린 내용이 없습니다" : `${changes(count)} 되돌림`),
     undoMax: "되돌리기",
     undoMaxTitle: "이전 능력치를 게임에 다시 씁니다",
+    atHisBest: "최상 상태",
+    atHisBestTitle: "치료·사기 진작·회복하고 클럽과의 결속력과 전술 이해를 최대로 만듭니다. '되돌리기' 한 번으로 취소합니다",
     freezeAttributes: "능력치 고정",
     freezeAttributesNote: "앱이 열려 있고 연결된 동안 이 선수의 능력치가 떨어지지 않습니다. 오른 능력치는 그대로 반영됩니다",
     maxStaffAttributesTitle: "이 스태프의 모든 능력치를 최고인 20으로 설정합니다",

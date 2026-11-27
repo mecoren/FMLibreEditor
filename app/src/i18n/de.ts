@@ -467,6 +467,9 @@ const errors: ErrorTexts = {
   "recipe.outOfDate": () => "Diese Vorschau ist nicht mehr aktuell. Öffnen Sie das Rezept erneut.",
   "mass.outOfDate": () =>
     "Diese Vorschau ist nicht mehr aktuell. Erstellen Sie die Vorschau der Massenbearbeitung erneut.",
+  "player.notInjured": () => "Er hat keine Verletzung zu heilen.",
+  "player.noCohesion": () => "Der Editor kann sein Teambuilding mit dem Verein nicht lesen: Diese Version des Spiels wurde dafür nicht geprüft, oder er hat keinen Eintrag für den Verein.",
+  "player.noTactics": () => "Der Editor kann nicht lesen, wie gut er die Taktik seines Vereins kennt: Diese Version des Spiels wurde dafür nicht geprüft, oder seine Mannschaft spielt keine Taktik, die Sie wählen.",
 };
 
 export const de: Strings = {
@@ -937,6 +940,8 @@ export const de: Strings = {
       count === 0 ? "Nichts wurde rückgängig gemacht" : `${changes(count)} rückgängig gemacht`,
     undoMax: "Rückgängig",
     undoMaxTitle: "Schreibt seine alten Attribute zurück ins Spiel",
+    atHisBest: "In Bestform",
+    atHisBestTitle: "Heilt ihn, motiviert ihn, regeneriert ihn und maximiert sein Teambuilding mit dem Verein und seine Taktikkenntnis; ein „Rückgängig“ nimmt es zurück",
     freezeAttributes: "Attribute einfrieren",
     freezeAttributesNote:
       "Seine Attribute werden nicht schlechter, solange die App geöffnet und verbunden ist; Verbesserungen zählen weiterhin",

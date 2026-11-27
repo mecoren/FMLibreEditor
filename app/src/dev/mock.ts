@@ -3212,6 +3212,66 @@ function teamAction(clubUid: number, index: number, action: TeamAction): TeamRep
   return report;
 }
 
+/**
+ * `player_at_his_best`: the steps of Team at its best for one player, under one batch, the steps that cannot run left
+ * out and named, as the real command does.
+ */
+function playerAtHisBest(uid: number): TeamReport {
+  const row = players.find((player) => player.uid === uid);
+  if (!row) {
+    throw notFound("player", uid);
+  }
+  const team =
+    row.clubUid === null ? null : (ownSquads(row.clubUid).find((t) => t.players.some((p) => p.uid === uid)) ?? null);
+  const member = team?.players.find((p) => p.uid === uid) ?? null;
+  const batch = nextMassId++;
+  const report: TeamReport = { batch, applied: 0, failed: [], skipped: [] };
+  const run = (done: MassReport) => {
+    report.applied += done.applied;
+    report.failed.push(...done.failed);
+  };
+  // Heal: left out where he has no injury to heal.
+  if (injuriesOf(uid).length === 0) {
+    report.skipped.push({ action: "heal", reason: failure("player.notInjured", "he has no injury to heal") });
+  } else {
+    healPlayer(uid, batch);
+    report.applied++;
+  }
+  // Inspire: morale at its best, and the reasons to be unhappy gone.
+  setValues(row, [["morale", 20]], report);
+  // Refresh: rested as the game rests a player.
+  setValues(row, [["condition", 10_000], ["match_sharpness", 10_000], ["jadedness", -500]], report);
+  // Cohesion and tactic knowledge: what the club's team that lists him holds.
+  if (member === null) {
+    report.skipped.push({
+      action: "maxCohesion",
+      reason: failure("player.noCohesion", "the editor cannot read his cohesion with his club"),
+    });
+    report.skipped.push({
+      action: "maxTactics",
+      reason: failure("player.noTactics", "the editor cannot read how well he knows his club's tactic"),
+    });
+  } else {
+    if (cohesionOf(uid) === null) {
+      report.skipped.push({
+        action: "maxCohesion",
+        reason: failure("player.noCohesion", "the editor cannot read his cohesion with his club"),
+      });
+    } else {
+      run(actOnPlayers([member], "maxCohesion", batch));
+    }
+    if (!member.playsHere) {
+      report.skipped.push({
+        action: "maxTactics",
+        reason: failure("player.noTactics", "the editor cannot read how well he knows his club's tactic"),
+      });
+    } else {
+      run(actOnPlayers([member], "maxTactics", batch));
+    }
+  }
+  return report;
+}
+
 /** `national_team_action`: Heal all, Inspire all or Refresh all for the players the senior team lists. */
 function nationalTeamAction(uid: number, action: TeamAction): MassReport {
   if (action !== "heal" && action !== "inspire" && action !== "refresh") {
@@ -6031,6 +6091,8 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return setCaptain(Number(args?.club), Number(args?.team), args?.role as CaptainRole, Number(args?.uid)) as T;
     case "team_action":
       return teamAction(Number(args?.club), Number(args?.team), args?.action as TeamAction) as T;
+    case "player_at_his_best":
+      return playerAtHisBest(Number(args?.uid)) as T;
     case "growth_rows":
       return growthRows() as T;
     case "growth_watch":

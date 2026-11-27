@@ -601,6 +601,13 @@ export const setCaptain = (club: number, team: number, role: CaptainRole, uid: n
 export const teamAction = (club: number, team: number, action: TeamAction) =>
   call<TeamReport>("team_action", { club, team, action });
 
+/**
+ * Takes the player `uid` to his best: heals him, inspires him, refreshes him, and sets his cohesion with his club and
+ * how well he knows its tactic to their best. The changes are logged as one batch, undone with `undoBatch`; `skipped`
+ * names the steps the game could not do for him, with why.
+ */
+export const playerAtHisBest = (uid: number) => call<TeamReport>("player_at_his_best", { uid });
+
 /** Heal all, Inspire all or Refresh all for the players the senior team of the national team `uid` lists. */
 export const nationalTeamAction = (uid: number, action: NationalTeamAction) =>
   call<MassReport>("national_team_action", { uid, action });

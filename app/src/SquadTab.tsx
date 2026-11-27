@@ -31,6 +31,7 @@ import {
   profileText,
   squadText as text,
   swapNote,
+  teamActionName,
   teamLabel,
 } from "./labels";
 import { undoFailureLines } from "./massDraft";
@@ -344,7 +345,9 @@ export function SquadTab({ clubUid, clubName, version, panel, label, overview }:
         ran("maxTactics") || ran("minTactics")
           ? target.players.filter((player) => player.tactics !== null && !player.trains).length
           : 0;
-      const skipped = report.skipped.map((step) => text.atItsBestSkipped(stepName(step.action), describeError(step.reason)));
+      const skipped = report.skipped.map((step) =>
+        text.atItsBestSkipped(teamActionName(step.action), describeError(step.reason)),
+      );
       const notes = [
         text.written(report.applied),
         without > 0 ? text.cohesionWithout(without) : null,
@@ -612,29 +615,6 @@ function TeamSummary({ teams, team, onTeam }: TeamSummaryProps) {
       <p className="squad-captains">{text.captains(nameOf(team.captain), nameOf(team.viceCaptain))}</p>
     </div>
   );
-}
-
-/** The name of a step of Team at its best or Destroy, for one it left out: its button's, or Destroy's for it. */
-function stepName(action: TeamAction): string {
-  switch (action) {
-    case "heal":
-      return text.healAll(0);
-    case "inspire":
-      return text.inspireAll;
-    case "refresh":
-      return text.refreshAll;
-    case "maxCohesion":
-      return text.maxCohesion;
-    case "maxTactics":
-      return text.maxTactics;
-    case "demoralize":
-    case "exhaust":
-    case "minCohesion":
-    case "minTactics":
-      return text.destroySteps[action];
-    default:
-      return action;
-  }
 }
 
 interface TeamActionsProps {

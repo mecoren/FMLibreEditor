@@ -179,6 +179,9 @@ const errors: ErrorTexts = {
   "setup.steamRunning": () =>
     "A Steam está aberta, então as opções de inicialização do FM27 foram mantidas; a ponte em si está instalada. Feche a Steam e " +
     "tente de novo, ou digite você mesmo a opção de inicialização na Steam.",
+  "player.notInjured": () => "Ele não tem nenhuma lesão para curar.",
+  "player.noCohesion": () => "O editor não consegue ler o entrosamento dele com o clube: esta versão do jogo ainda não foi verificada para isso, ou ele não tem registro no clube.",
+  "player.noTactics": () => "O editor não consegue ler o quanto ele conhece a tática do clube: esta versão do jogo ainda não foi verificada para isso, ou o time dele não joga com uma tática que você escolhe.",
 };
 
 /**
@@ -794,6 +797,8 @@ export const ptBR: Strings = {
     maxAttributesUndone: (count: number) => (count === 0 ? "Nada foi desfeito" : `Desfeito: ${changeCount(count)}`),
     undoMax: "Desfazer",
     undoMaxTitle: "Grava de volta no jogo os atributos antigos dele",
+    atHisBest: "No auge",
+    atHisBestTitle: "Cura, motiva e recupera ele, e põe no máximo o entrosamento com o clube e o conhecimento da tática; um Desfazer reverte tudo",
     /** Freezing his attributes, while the game can be written to, and what that does. */
     freezeAttributes: "Congelar atributos",
     freezeAttributesNote:

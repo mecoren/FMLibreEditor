@@ -40,6 +40,9 @@ The game shows a change once you press **Continue** in FM.
 - **Team at its best** heals, inspires and refreshes a whole team and takes its cohesion and
   tactic to the top in one press. **Destroy**, after a question, does the other way round.
   One Undo takes either back.
+- **At his best**, in a player's profile, does those five for him alone: heals him, inspires
+  him, refreshes him, and takes his cohesion with his club and his knowledge of its tactic to
+  the top, with one Undo. A step that cannot run is named, and the others still run.
 - **Batch traits** gives every player of a team the traits you pick, or takes them away.
 - **Recipes**: ready-made sets of changes for one player or one club, each shown value by value
   before anything is written and taken back with one Undo. Make a wonderkid (21 or younger),
