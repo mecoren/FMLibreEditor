@@ -59,7 +59,7 @@ patching, data-driven build profiles, and an interface that reads like FM.
 | Shortlists / favorites with notes | ● | ◐ | ● | ○ | ◐ (favorites only) |
 | Development history of a player | ◐ (stats and rankings) | ○ | ◐ (current ratings) | ○ | ● (Development tab) |
 | **Development across the whole career** | ○ | ○ | ○ | ○ | **○ → ● (this change)** |
-| Staff development over time | ○ | ○ | ○ | ○ | ● (Development tab) |
+| Staff development over time | ○ | ○ | ○ | ○ | ● (Development tab, and the Staff board across the whole game) |
 | Natural-language search / AI assistance | ● | ○ | ○ | ○ | ○ |
 | Human-manager, nation, competition and award editing | ● | ● | ○ | ◐ | ◐ (national reputation; squad rules and prize money) |
 | Work permits, promises, appearance | ● | ● | ◐ | ○ | ◐ (no-work-permit relation only; appearance not read) |
@@ -93,8 +93,9 @@ Ranked by user value against the references, fit with this repository's architec
 2. **P1 — Staff development record.** The same weekly record now carries staff CA, PA and
    attributes, and a staff profile has the same Development tab players have. It needed a second
    timeline namespace (staff and player UIDs are separate id spaces) and a file of its own; the
-   record format was already versioned per line. **Implemented in this change.** High value for
-   coaches and scouts.
+   record format was already versioned per line. **Implemented in this change**, and the Growth
+   tab's **Staff** view now ranks the members of staff over a period as the **Development** view
+   does the players. High value for coaches and scouts.
 3. **P1 — Shortlists have no notes or tags.** Favorites are a single boolean. An editor/scout
    usually wants "loan target", "sell", "wonderkid, watch" and a free-text note per player, kept
    with the save. The storage already exists (`frozen.json`-style per-save data); the work is a

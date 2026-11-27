@@ -111,8 +111,10 @@ before trusting them.
   or macOS. The Growth tab's **Development** view answers who gained the most across the whole game: every player the
   records hold, compared with the oldest record within a period, filtered by age, position, club and free agents,
   sorted and paged in Rust (`development_movers`, `DevelopmentBoard.tsx`). A member of staff has a record of his own, in
-  a file apart (`staff_progress`, `StaffProgress.tsx`), and the same Development tab in his profile; not yet checked in
-  a running game.
+  a file apart (`staff_progress`, `StaffProgress.tsx`), and the same Development tab in his profile; the Growth tab's
+  **Staff** view answers the same question for them (`staff_development_movers`, `StaffDevelopmentBoard.tsx`): every
+  member the records hold, compared with the oldest record within the period, filtered by job, club, age and whether
+  he has a club at all, sorted and paged in Rust. Not yet checked in a running game.
 - [ ] Edit packages: the changes of the history written to a file, and read into another save of the same database,
   with a preview as a mass edit has (people found by UID and birth date, nations and cities by name), applied as one
   batch.
@@ -203,8 +205,10 @@ before trusting them.
   - heal all, inspire all (morale to 20) and refresh all (energy and match
     sharpness to 100%), each undone as one batch.
 - [x] Suspensions ("Unban All") in the squad tab, and every squad status the game's dictionaries
-  name (1 to 5 and the youth and backup roles) in the contract's menu. The statuses the dictionaries
-  do not name are left out, so no unnamed "Status 6" appears. Not yet checked in a running game.
+  name (17 of the field's 1 to 40: 1 to 5, 7, 9 to 11, 13 to 17 and 20 to 22) in the contract's
+  menu. The five the dictionaries do not name (6, 8, 12, 18 and 19) and the codes past 22 are left
+  out, so no unnamed "Status 6" appears: no save read held them (see the
+  [contract notes](recon/fm27-contracts.md#squad-statuses-0x54)). Not yet checked in a running game.
 - [x] Team cohesion: Max cohesion in the squad tab, and each player's cohesion in its
   table, guarded by the `cohesion` check. No single stored value matched ten clubs'
   readings because the game works the team's cohesion out from each player's: his entry
@@ -445,9 +449,13 @@ changes many at once, and undo.
     else. Each list takes 32 new names after a load; the game makes more room as it names people. Checked through a
     save and a load on Game Pass and on the Mac (Steam, Apple silicon; the Intel half in the file only). See the
     [notes on names](recon/fm27-names.md), `names.rs`, and the probe's `names` and `rename`.
-  - [ ] Place of birth: a pointer to a city record (`+0x2C8` on macOS), whose nation the game shows.
-  - [ ] Appearance. FM27 keeps a person's looks as dozens of 3D face values for the match engine
-    (`MATCH_PERSON_APPEARANCE_INPUT`: skin tone, hair and eye colours, face shape); set aside.
+  - [x] Place of birth: a pointer to a city record (`+0x2C8` on macOS), whose nation the game shows. Edited as
+    `city_of_birth` in the profile, a search of the game's 58,475 cities by the nation they are in
+    (`search_cities`, `CityInput` in `EditControls.tsx`); no city at all is a choice that clears it, and only a city
+    takes a city's place, as the class of the old and new object must match (see the
+    [notes on cities](recon/fm27-youth-intake.md#cities)). Not yet checked in a running game.
+  - [ ] Appearance, set aside: FM27 keeps a person's looks as dozens of 3D face values for the match engine
+    (`MATCH_PERSON_APPEARANCE_INPUT`: skin tone, hair and eye colours, face shape).
   - [x] Stadium capacity: a club's senior team points at its stadium (`db::STADIUM`, team `+0x78`), whose capacity,
     seats, capacity in use and expansion ceiling the club profile shows and edits. Checked on the Windows Game Pass
     build (Old Trafford 74,879; the Emirates 60,704) and on the Mac Steam build, where stadiums are laid out alike.
