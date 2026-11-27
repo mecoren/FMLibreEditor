@@ -2896,6 +2896,21 @@ export const de: Strings = {
       showMore: (shown: number, total: number) => `Mehr anzeigen (${format(shown)} von ${format(total)})`,
       showMoreTitle: "Die nächste Seite der Aufzeichnungen lesen",
     },
+
+    staffBoard: {
+      tab: "Personal",
+      empty: "In diesem Zeitraum hat sich kein Mitarbeiter so stark verändert.",
+      noRecords:
+        "Die App führt für den Stab dieses Spielstands noch keine Aufzeichnungen. Sie beginnen, sobald sie das Spiel " +
+        "das nächste Mal liest; die Entwicklung eines Mitarbeiters zeigt sie, sobald sie vorliegen.",
+      hint:
+        "Verglichen werden nur Mitarbeiter, die die Aufzeichnungen zu Beginn des Zeitraums schon enthielten. Die " +
+        "Liste liest keinen Speicher: Sie nutzt den Stab, wie die Listen ihn jetzt führen.",
+      summary: (count: number, since: string | null) =>
+        since === null
+          ? entityCount("staff", count)
+          : `${entityCount("staff", count)} · aus der Aufzeichnung vom ${since}`,
+    },
   },
 
   scouting: {

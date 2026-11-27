@@ -106,8 +106,8 @@ condition (`0xFFFF` for none) and a `u16` kind.
 6, 8, 12, 18 and 19 were not seen on either save, nor on heval99's of 169,023 players (#117); the game's manual also
 names a "Continental Cup Goalkeeper", which may be one of them. 15, 16, 17, 20 and 21 are only goalkeepers'. A free
 agent has no contract. For a player on loan
-the contract screen shows the clubs instead of the status. The app names every code above; its edit menu still offers
-1 to 5 only.
+the contract screen shows the clubs instead of the status. The app names every code above, and its edit menu offers
+them all; the five codes no save has shown are left out. Not yet checked in a running game.
 
 ## Kind of contract (`+0xC3`)
 

@@ -2673,6 +2673,19 @@ export const ja: Strings = {
       showMore: (shown: number, total: number) => `さらに表示（${format(shown)} / ${format(total)}）`,
       showMoreTitle: "記録の次のページを読み込む",
     },
+
+    staffBoard: {
+      tab: "スタッフ",
+      empty: "この期間にそこまで大きく動いたスタッフはいません。",
+      noRecords:
+        "このキャリアのスタッフ記録はまだありません。次にゲームを読み込んだときから記録が始まり、各スタッフの" +
+        "「成長」タブに順次表示されます。",
+      hint:
+        "比較されるのは、期間の開始時点で記録にあったスタッフだけです。この一覧はメモリを読みません。" +
+        "現在の一覧のスタッフを使います。",
+      summary: (count: number, since: string | null) =>
+        since === null ? entityCount("staff", count) : `${entityCount("staff", count)} · ${since} の記録から`,
+    },
   },
 
   scouting: {

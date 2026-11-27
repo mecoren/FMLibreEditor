@@ -80,6 +80,10 @@ import type {
   ReloadInfo,
   StaffDetails,
   StaffFilter,
+  StaffMover,
+  StaffMoverQuery,
+  StaffMoverSort,
+  StaffMovers,
   StaffOrder,
   StaffPage,
   StaffProgress,
@@ -1205,7 +1209,12 @@ function fieldTable(entity: EditEntity): EditField[] {
   // A player's squad number (255: none), squad status and listing are changed one player at a time.
   const playerContract: EditField[] = [
     { ...field("contract.squad_number", "u8", 1, 99), blank: 255, mass: false },
-    { ...field("contract.squad_status", "u8", 1, 40), choices: [1, 2, 3, 4, 5], mass: false },
+    // The statuses the game names; an unnamed code would read as "Status 6" in the menu.
+    {
+      ...field("contract.squad_status", "u8", 1, 40),
+      choices: [1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 14, 15, 16, 17, 20, 21, 22],
+      mass: false,
+    },
     { ...field("contract.transfer_listed", "flag", 0, 1), mass: false },
     { ...field("contract.loan_listed", "flag", 0, 1), mass: false },
     field("contract.loyalty_bonus", "i32", 0, 10_000_000),
@@ -4932,6 +4941,111 @@ function developmentMovers(query: MoverQuery): DevelopmentMovers {
   return { rows: rows.slice(offset, offset + limit), total, since: oldest, recording };
 }
 
+/** What the mock staff leaderboard is sorted by, as the real `sort_staff_movers` is. */
+function staffMoverKey(row: StaffMover, order: StaffMoverSort): string | number | null {
+  switch (order) {
+    case "change":
+      return row.change;
+    case "name":
+      return fold(row.name);
+    case "club":
+      return row.club === null ? null : fold(row.club);
+    case "age":
+      return row.age;
+    case "currentAbility":
+      return row.currentAbility;
+    case "potentialAbility":
+      return row.potentialAbility;
+  }
+}
+
+/**
+ * `staff_development_movers`, from the records `staffProgress` makes for every fixture member of staff. The window,
+ * sorting and paging are those of `development_movers`; staff have no value or positions.
+ */
+function staffDevelopmentMovers(query: StaffMoverQuery): StaffMovers {
+  const recording = RECORDS !== "off" && gameDate !== null;
+  if (!recording || gameDate === null) {
+    return { rows: [], total: 0, since: null, recording };
+  }
+  const direction = query.direction === "down" ? "down" : "up";
+  const order = query.order ?? "change";
+  const least = Math.max(1, query.minChange ?? 1);
+  const from = query.days === null || query.days === undefined ? null : gameDay(addDays(GAME_DATE, -query.days));
+  const filter: StaffFilter = {
+    job: query.job ?? undefined,
+    minAge: query.minAge ?? undefined,
+    maxAge: query.maxAge ?? undefined,
+    club: query.club ?? undefined,
+    unemployed: query.unemployed || undefined,
+  };
+  const rows: StaffMover[] = [];
+  let oldest: FmDate | null = null;
+  for (const member of staff) {
+    if (!matchesStaffFilter(member, filter)) {
+      continue;
+    }
+    const progress = staffProgress(member);
+    if (progress.dates.length < 2) {
+      continue;
+    }
+    // The last date is what he is now, not a record: a window that starts there compares with the one before it.
+    let at = from === null ? 0 : progress.dates.findIndex((date) => gameDay(date) >= from);
+    if (at < 0 || at >= progress.dates.length - 1) {
+      at = progress.dates.length - 2;
+    }
+    const previous = progress.series.current_ability[at];
+    if (previous === null || previous === undefined) {
+      continue;
+    }
+    const change = member.currentAbility - previous;
+    const moved = direction === "up" ? change >= least : change <= -least;
+    if (!moved) {
+      continue;
+    }
+    if (oldest === null || gameDay(progress.dates[at]) < gameDay(oldest)) {
+      oldest = progress.dates[at];
+    }
+    rows.push({
+      uid: member.uid,
+      name: member.name,
+      age: member.age,
+      nation: member.nation,
+      club: member.club,
+      clubUid: member.clubUid,
+      job: member.job,
+      currentAbility: member.currentAbility,
+      potentialAbility: member.potentialAbility,
+      previousAbility: previous,
+      change,
+      since: progress.dates[at],
+    });
+  }
+  rows.sort((a, b) => {
+    const x = staffMoverKey(a, order);
+    const y = staffMoverKey(b, order);
+    let by = 0;
+    if (x === null || y === null) {
+      if (x !== y) {
+        by = x === null ? 1 : -1;
+      }
+    } else if (x !== y) {
+      by = typeof x === "string" ? (x < String(y) ? -1 : 1) : x - Number(y);
+      by = query.ascending ? by : -by;
+    }
+    if (by !== 0) {
+      return by;
+    }
+    const nameA = fold(a.name);
+    const nameB = fold(b.name);
+    return nameA < nameB ? -1 : nameA > nameB ? 1 : 0;
+  });
+  const total = rows.length;
+  const limit = Math.min(200, Math.max(1, query.limit || 50));
+  const offset = Math.max(0, query.offset || 0);
+  return { rows: rows.slice(offset, offset + limit), total, since: oldest, recording };
+}
+
 export async function mockInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   await new Promise((resolve) => setTimeout(resolve, 150));
   switch (command) {
@@ -5192,6 +5306,8 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return squadProgress((args?.uids as number[] | undefined) ?? []) as T;
     case "development_movers":
       return developmentMovers((args?.query ?? {}) as MoverQuery) as T;
+    case "staff_development_movers":
+      return staffDevelopmentMovers((args?.query ?? {}) as StaffMoverQuery) as T;
     case "edit_fields":
       return fieldTable(args?.entity as EditEntity) as T;
     case "freeze_money": {

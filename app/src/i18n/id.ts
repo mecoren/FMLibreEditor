@@ -2663,6 +2663,21 @@ export const id: Strings = {
       showMore: (shown: number, total: number) => `Tampilkan lagi (${format(shown)} dari ${format(total)})`,
       showMoreTitle: "Baca halaman catatan berikutnya",
     },
+
+    staffBoard: {
+      tab: "Staf",
+      empty: "Tidak ada anggota staf yang bergerak sejauh itu pada periode ini.",
+      noRecords:
+        "Aplikasi belum menyimpan catatan staf untuk karier ini. Catatan dimulai saat aplikasi membaca game " +
+        "berikutnya, dan tab Perkembangan anggota staf menampilkannya seiring bertambah.",
+      hint:
+        "Hanya anggota staf yang sudah ada dalam catatan saat periode dimulai yang dibandingkan. Daftar ini tidak " +
+        "membaca memori: ia memakai staf seperti yang tercatat di daftar sekarang.",
+      summary: (count: number, since: string | null) =>
+        since === null
+          ? entityCount("staff", count)
+          : `${entityCount("staff", count)} · dari catatan ${since}`,
+    },
   },
 
   scouting: {

@@ -4792,6 +4792,183 @@ fn sort_movers(rows: &mut Vec<DevelopmentMover>, order: MoverSort, ascending: bo
     rows.extend(keyed.into_iter().map(|(_, _, row)| row));
 }
 
+/// The columns the staff development leaderboard sorts by.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum StaffMoverSort {
+    #[default]
+    Change,
+    Name,
+    Club,
+    Age,
+    CurrentAbility,
+    PotentialAbility,
+}
+
+/// What the staff development leaderboard asks for: a period, what moved, and the staff filters the staff list has.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct StaffMoverQuery {
+    /// How far back to compare, in game days; none reaches back to each member's first record.
+    days: Option<i64>,
+    direction: ChangeDirection,
+    /// The least change, in ability points.
+    min_change: i32,
+    min_age: Option<u16>,
+    max_age: Option<u16>,
+    /// An FM job code (see `job_name`), matched where it is the job or its player-coach variant.
+    job: Option<u8>,
+    /// Part of the employer's name, accents and case ignored.
+    club: Option<String>,
+    unemployed: bool,
+    order: StaffMoverSort,
+    ascending: bool,
+    limit: usize,
+    offset: usize,
+}
+
+/// One member of staff on the development leaderboard: what he is now, and what he was when the period starts.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StaffMover {
+    uid: u32,
+    name: String,
+    age: Option<u16>,
+    nation: Option<String>,
+    club: Option<String>,
+    club_uid: Option<u32>,
+    /// FM job code; see `job_name` in `fmlibre_core`.
+    job: Option<u8>,
+    current_ability: u16,
+    potential_ability: i16,
+    /// His current ability at the record the period starts from.
+    previous_ability: i32,
+    /// Now less then, in ability points.
+    change: i32,
+    /// The record `previous_ability` was read at.
+    since: FmDate,
+}
+
+/// The staff development leaderboard as one page of it, and what the whole career holds.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StaffMovers {
+    rows: Vec<StaffMover>,
+    /// How many members match, before the page is cut out.
+    total: usize,
+    /// The oldest record compared against, where any member matches.
+    since: Option<FmDate>,
+    /// Whether the app keeps records of this career's members of staff.
+    recording: bool,
+}
+
+/// The staff development leaderboard: every member of staff the records hold, compared with the oldest record within
+/// the period asked for (`Timeline::earlier_all`), then the members whose ability moved the way `query` asks,
+/// filtered, sorted and paged in Rust. Reads no memory: what a member is now is what the lists have of him.
+#[tauri::command]
+fn staff_development_movers(
+    state: State<'_, AppState>,
+    query: Option<StaffMoverQuery>,
+) -> Result<StaffMovers, Failure> {
+    let guard = state.0.lock()?;
+    let connection = guard.as_ref().ok_or_else(not_connected)?;
+    let query = query.unwrap_or_default();
+    let recording = connection.records_staff();
+    let Some(today) = connection.session.game_date() else {
+        return Ok(StaffMovers { rows: Vec::new(), total: 0, since: None, recording });
+    };
+    let (rows, since) =
+        staff_movers_from(connection.staff_records.timeline.earlier_all(today, query.days), &connection.staff, &query);
+    let total = rows.len();
+    let limit = query.limit.clamp(1, 200);
+    let rows = rows.into_iter().skip(query.offset).take(limit).collect();
+    Ok(StaffMovers { rows, total, since, recording })
+}
+
+/// The marks joined with the staff the lists hold, the filters and the direction applied, and the rows sorted (see
+/// [`sort_staff_movers`]): the career's members of staff as the leaderboard's rows, and the oldest record compared
+/// against.
+fn staff_movers_from(
+    marks: impl IntoIterator<Item = Earlier>,
+    staff: &StaffIndex,
+    query: &StaffMoverQuery,
+) -> (Vec<StaffMover>, Option<FmDate>) {
+    let filter = StaffFilter {
+        job: query.job,
+        min_age: query.min_age,
+        max_age: query.max_age,
+        club: query.club.clone(),
+        unemployed: query.unemployed,
+        ..StaffFilter::default()
+    };
+    let least = query.min_change.max(1);
+    let mut since: Option<FmDate> = None;
+    let mut rows = Vec::new();
+    for mark in marks {
+        let Some(member) = staff.get(mark.uid) else {
+            continue;
+        };
+        let change = i32::from(member.current_ability) - mark.current_ability;
+        let moved = match query.direction {
+            ChangeDirection::Up => change >= least,
+            ChangeDirection::Down => change <= -least,
+        };
+        if !moved || !filter.matches(member) {
+            continue;
+        }
+        since = Some(since.map_or(mark.date, |date| date.min(mark.date)));
+        rows.push(StaffMover {
+            uid: member.uid,
+            name: member.name.clone(),
+            age: member.age,
+            nation: member.nation.clone(),
+            club: member.club.clone(),
+            club_uid: member.club_uid,
+            job: member.job,
+            current_ability: member.current_ability,
+            potential_ability: member.potential_ability,
+            previous_ability: mark.current_ability,
+            change,
+            since: mark.date,
+        });
+    }
+    sort_staff_movers(&mut rows, query.order, query.ascending);
+    (rows, since)
+}
+
+/// Sorts the staff leaderboard by `order`; what the game does not give goes last either way, and equal members are by
+/// name.
+fn sort_staff_movers(rows: &mut Vec<StaffMover>, order: StaffMoverSort, ascending: bool) {
+    /// What a row is compared by. Text is folded once, rather than on every comparison.
+    #[derive(PartialEq, Eq, PartialOrd, Ord)]
+    enum Key {
+        Number(i64),
+        Text(String),
+    }
+
+    let key = |row: &StaffMover| -> Option<Key> {
+        match order {
+            StaffMoverSort::Change => Some(Key::Number(i64::from(row.change))),
+            StaffMoverSort::Name => Some(Key::Text(fold(&row.name))),
+            StaffMoverSort::Club => row.club.as_deref().map(|club| Key::Text(fold(club))),
+            StaffMoverSort::Age => row.age.map(|age| Key::Number(i64::from(age))),
+            StaffMoverSort::CurrentAbility => Some(Key::Number(i64::from(row.current_ability))),
+            StaffMoverSort::PotentialAbility => Some(Key::Number(i64::from(row.potential_ability))),
+        }
+    };
+    let mut keyed: Vec<(Option<Key>, String, StaffMover)> =
+        rows.drain(..).map(|row| (key(&row), fold(&row.name), row)).collect();
+    keyed.sort_by(|(a, name_a, _), (b, name_b, _)| {
+        let by = match (a, b) {
+            (Some(a), Some(b)) if ascending => a.cmp(b),
+            (Some(a), Some(b)) => b.cmp(a),
+            _ => b.is_some().cmp(&a.is_some()),
+        };
+        by.then_with(|| name_a.cmp(name_b))
+    });
+    rows.extend(keyed.into_iter().map(|(_, _, row)| row));
+}
+
 /// The full profile of the member of staff with `uid`. Only reads memory.
 #[tauri::command]
 fn staff_details(state: State<'_, AppState>, uid: u32) -> Result<StaffDetails, Failure> {
@@ -6861,6 +7038,7 @@ pub fn run() {
             player_progress,
             squad_progress,
             development_movers,
+            staff_development_movers,
             staff_details,
             staff_progress,
             club_details,
@@ -7430,6 +7608,131 @@ mod tests {
         assert_eq!(names(&rows), ["Ada", "Zed", "Cid", "Bob"]);
         sort_movers(&mut rows, MoverSort::Value, false);
         assert_eq!(names(&rows), ["Ada", "Cid", "Zed", "Bob"]);
+    }
+
+    /// A member of staff as the lists hold him, with the fields the leaderboard tests do not care about left empty.
+    fn board_staff(
+        uid: u32,
+        name: &str,
+        age: Option<u16>,
+        club: Option<&str>,
+        job: Option<u8>,
+        current_ability: u16,
+    ) -> StaffSummary {
+        StaffSummary {
+            uid,
+            name: name.to_owned(),
+            full_name: None,
+            date_of_birth: None,
+            age,
+            nation: None,
+            nation_uid: None,
+            nation_address: 0,
+            club: club.map(str::to_owned),
+            club_uid: None,
+            job,
+            current_ability,
+            potential_ability: 200,
+            is_human: false,
+            attributes: Vec::new(),
+            contract_expires: None,
+            woman: None,
+            address: 0,
+            shift: 0,
+        }
+    }
+
+    #[test]
+    fn the_staff_leaderboard_joins_the_marks_filters_and_keeps_the_direction() {
+        let staff = StaffIndex::new(vec![
+            board_staff(1, "Ada", Some(40), Some("Arsenal"), Some(16), 150),
+            board_staff(2, "Bob", Some(55), None, None, 100),
+            // A player-coach: code 17 is the manager's own code plus one.
+            board_staff(3, "Cid", Some(30), Some("Arsenal"), Some(17), 90),
+            board_staff(4, "Dee", None, Some("Chelsea"), Some(14), 120),
+        ]);
+        let july = FmDate { year: 2026, month: 7, day: 1 };
+        let june = FmDate { year: 2026, month: 6, day: 1 };
+        let marks = [
+            Earlier { uid: 1, date: july, current_ability: 140 },
+            Earlier { uid: 2, date: june, current_ability: 120 },
+            Earlier { uid: 3, date: july, current_ability: 80 },
+            Earlier { uid: 4, date: june, current_ability: 130 },
+            // A member the lists no longer hold.
+            Earlier { uid: 9, date: june, current_ability: 50 },
+        ];
+        let up = StaffMoverQuery { min_change: 1, order: StaffMoverSort::Change, ..StaffMoverQuery::default() };
+        let (rows, since) = staff_movers_from(marks, &staff, &up);
+        assert_eq!(rows.iter().map(|row| row.name.as_str()).collect::<Vec<_>>(), ["Ada", "Cid"]);
+        assert_eq!((rows[0].change, rows[0].previous_ability), (10, 140));
+        assert_eq!(since, Some(july));
+
+        // What fell, from the oldest record compared against, and only where the job and employer keep it.
+        let down = StaffMoverQuery {
+            direction: ChangeDirection::Down,
+            min_change: 0,
+            order: StaffMoverSort::Name,
+            ascending: true,
+            ..StaffMoverQuery::default()
+        };
+        let (rows, since) = staff_movers_from(marks, &staff, &down);
+        assert_eq!(rows.iter().map(|row| row.name.as_str()).collect::<Vec<_>>(), ["Bob", "Dee"]);
+        assert_eq!(since, Some(june));
+        // The player-coach matches the coaching job's own code too.
+        let managers = StaffMoverQuery { job: Some(16), ..up.clone() };
+        assert_eq!(
+            staff_movers_from(marks, &staff, &managers).0.iter().map(|row| row.name.as_str()).collect::<Vec<_>>(),
+            ["Ada", "Cid"]
+        );
+        let scouts = StaffMoverQuery { job: Some(14), ..up.clone() };
+        assert_eq!(staff_movers_from(marks, &staff, &scouts).0.len(), 0);
+        let at_arsenal = StaffMoverQuery { club: Some("arsen".to_owned()), ..up.clone() };
+        assert_eq!(staff_movers_from(marks, &staff, &at_arsenal).0.len(), 2);
+        let free = StaffMoverQuery { unemployed: true, ..down.clone() };
+        assert_eq!(staff_movers_from(marks, &staff, &free).0.len(), 1);
+        let young = StaffMoverQuery { max_age: Some(35), ..up };
+        assert_eq!(staff_movers_from(marks, &staff, &young).0.len(), 1);
+    }
+
+    /// A staff leaderboard row, with the fields the sort tests do not care about left as they come.
+    fn staff_mover(uid: u32, name: &str, club: Option<&str>, age: Option<u16>, change: i32) -> StaffMover {
+        StaffMover {
+            uid,
+            name: name.to_owned(),
+            age,
+            nation: None,
+            club: club.map(str::to_owned),
+            club_uid: None,
+            job: None,
+            current_ability: 100,
+            potential_ability: 150,
+            previous_ability: 100 - change,
+            change,
+            since: FmDate { year: 2026, month: 7, day: 18 },
+        }
+    }
+
+    #[test]
+    fn the_staff_leaderboard_sorts_every_way_and_puts_the_unknown_last() {
+        let mut rows = vec![
+            staff_mover(1, "Zed", Some("Étoile"), None, 5),
+            staff_mover(2, "Ada", Some("Arsenal"), Some(25), 5),
+            staff_mover(3, "Bob", None, Some(20), -3),
+            staff_mover(4, "Cid", Some("Zurich"), None, 0),
+        ];
+        let names = |rows: &[StaffMover]| rows.iter().map(|row| row.name.clone()).collect::<Vec<_>>();
+
+        sort_staff_movers(&mut rows, StaffMoverSort::Change, false);
+        assert_eq!(names(&rows), ["Ada", "Zed", "Cid", "Bob"]);
+        sort_staff_movers(&mut rows, StaffMoverSort::Change, true);
+        assert_eq!(names(&rows), ["Bob", "Cid", "Ada", "Zed"]);
+        // A member without an age or an employer goes last either way, and text compares without accents.
+        sort_staff_movers(&mut rows, StaffMoverSort::Age, true);
+        assert_eq!(names(&rows), ["Bob", "Ada", "Cid", "Zed"]);
+        sort_staff_movers(&mut rows, StaffMoverSort::Club, true);
+        assert_eq!(names(&rows), ["Ada", "Zed", "Cid", "Bob"]);
+        sort_staff_movers(&mut rows, StaffMoverSort::PotentialAbility, true);
+        assert_eq!(names(&rows), ["Ada", "Bob", "Cid", "Zed"]);
     }
 
     #[test]

@@ -3254,6 +3254,27 @@ export const en = {
       showMore: (shown: number, total: number) => `Show more (${format(shown)} of ${format(total)})`,
       showMoreTitle: "Read the next page of the records",
     },
+
+    /**
+     * The third view of the Growth tab: the same board of the members of staff, from the records the app keeps (see
+     * `StaffDevelopmentBoard.tsx`). It reuses the board's period, direction and page; only its own wording is here.
+     */
+    staffBoard: {
+      /** The switch's name for this view. */
+      tab: "Staff",
+      /** Over an empty table. */
+      empty: "No member of staff moved that much in this period.",
+      noRecords:
+        "The app keeps no records of this career's staff yet. They start the next time it reads the game, and a " +
+        "member's Development tab shows them as they come.",
+      /** Under the table: what the comparison does and does not read. */
+      hint:
+        "Only members of staff the records already held when the period starts are compared. The list reads no " +
+        "memory: it uses the staff as the lists have them now.",
+      /** How many members match, and the oldest record they are compared with. */
+      summary: (count: number, since: string | null) =>
+        since === null ? entityCount.staff(count) : `${entityCount.staff(count)} · from the record of ${since}`,
+    },
   },
 
   /** The Scouting tab: an assistant scout who advises on signings, the squad's depth and who could go. */

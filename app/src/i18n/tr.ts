@@ -2747,6 +2747,19 @@ export const tr: Strings = {
       showMore: (shown: number, total: number) => `Daha fazla göster (${format(shown)} / ${format(total)})`,
       showMoreTitle: "Kayıtların sonraki sayfasını oku",
     },
+
+    staffBoard: {
+      tab: "Personel",
+      empty: "Bu dönemde hiçbir personel bu kadar hareket etmedi.",
+      noRecords:
+        "Uygulama bu kariyerin personeli için henüz kayıt tutmuyor. Oyunu bir sonraki okumasında başlayacak ve bir " +
+        "personelin Gelişim sekmesi geldikçe bunları gösterecek.",
+      hint:
+        "Yalnızca dönem başladığında kayıtlarda zaten bulunan personel karşılaştırılır. Liste belleği okumaz: " +
+        "personeli listelerin şu an tuttuğu haliyle kullanır.",
+      summary: (count: number, since: string | null) =>
+        since === null ? entityCount("staff", count) : `${entityCount("staff", count)} · ${since} tarihli kayıttan`,
+    },
   },
 
   scouting: {

@@ -42,6 +42,8 @@ import type {
   RoomMaker,
   RuleInput,
   StadiumName,
+  StaffMoverQuery,
+  StaffMovers,
   TeamAction,
   TeamFreeze,
   TeamReport,
@@ -165,6 +167,14 @@ export const growthFill = () => call<GrowthReport>("growth_fill");
  */
 export const developmentMovers = (query: MoverQuery) =>
   call<DevelopmentMovers>("development_movers", { query });
+
+/**
+ * The staff development leaderboard: every member of staff the records of the career hold, compared with the oldest
+ * record within the period `query` asks for, and the members whose ability moved the way it asks, filtered, sorted and
+ * paged on the Rust side. Reads no memory beyond the lists already read.
+ */
+export const staffDevelopmentMovers = (query: StaffMoverQuery) =>
+  call<StaffMovers>("staff_development_movers", { query });
 
 /**
  * The presets the panel of a player's template offers: one per position the game plays, and the abilities of a

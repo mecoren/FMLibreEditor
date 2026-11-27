@@ -1,6 +1,7 @@
-// The Growth tab has two views of the records the app keeps of a career: the CA-growth watch, which pays a player's
-// climb by hand, and the development board, which asks who gained or lost the most across the whole save. The switch
-// keeps its choice across a language reload, as the other tabs do.
+// The Growth tab has three views of the records the app keeps of a career: the CA-growth watch, which pays a player's
+// climb by hand, the development board, which asks who gained or lost the most across the whole save, and the staff
+// board, which asks the same of the members of staff. The switch keeps its choice across a language reload, as the
+// other tabs do.
 
 import { useState } from "react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -8,12 +9,14 @@ import { CaGrowth } from "./CaGrowth";
 import { DevelopmentBoard } from "./DevelopmentBoard";
 import { growthText as text } from "./labels";
 import { restored, useSnapshot } from "./restore";
+import { StaffDevelopmentBoard } from "./StaffDevelopmentBoard";
 import "./styles/growth.css";
 
-type GrowthTab = "watch" | "development";
+type GrowthTab = "watch" | "development" | "staff";
 
-/** A saved value that is not one of the two views starts the tab at the watch. */
-const readTab = (value: unknown): GrowthTab => (value === "development" ? "development" : "watch");
+/** A saved value that is not one of the views starts the tab at the watch. */
+const readTab = (value: unknown): GrowthTab =>
+  value === "development" ? "development" : value === "staff" ? "staff" : "watch";
 
 const TRIGGER =
   "h-[calc(100%-1px)] flex-1 gap-1.5 rounded-md border border-transparent px-4 py-1 text-sm font-medium " +
@@ -39,11 +42,20 @@ export function GrowthView({ version }: { version: number }) {
             <TabsTrigger value="development" className={TRIGGER}>
               {text.board.tab}
             </TabsTrigger>
+            <TabsTrigger value="staff" className={TRIGGER}>
+              {text.staffBoard.tab}
+            </TabsTrigger>
           </TabsList>
         </Tabs>
       </div>
       <div className="growth-body">
-        {tab === "watch" ? <CaGrowth version={version} /> : <DevelopmentBoard version={version} />}
+        {tab === "watch" ? (
+          <CaGrowth version={version} />
+        ) : tab === "development" ? (
+          <DevelopmentBoard version={version} />
+        ) : (
+          <StaffDevelopmentBoard version={version} />
+        )}
       </div>
     </div>
   );

@@ -835,6 +835,60 @@ export interface DevelopmentMovers {
   recording: boolean;
 }
 
+/** The columns the staff development leaderboard sorts by. */
+export type StaffMoverSort = "change" | "name" | "club" | "age" | "currentAbility" | "potentialAbility";
+
+/** What `staff_development_movers` asks for. */
+export interface StaffMoverQuery {
+  /** How far back to compare, in game days; null reaches back to each member's first record. */
+  days: number | null;
+  direction: MoverDirection;
+  /** The least change, in ability points. */
+  minChange: number;
+  minAge: number | null;
+  maxAge: number | null;
+  /** An FM job code (see `jobLabel`); its player-coach variant matches too. */
+  job: number | null;
+  /** Part of the employer's name, accents and case ignored. */
+  club: string | null;
+  unemployed: boolean;
+  order: StaffMoverSort;
+  ascending: boolean;
+  limit: number;
+  offset: number;
+}
+
+/** One member of staff on the development leaderboard: what he is now, and what he was when the period starts. */
+export interface StaffMover {
+  uid: number;
+  name: string;
+  age: number | null;
+  nation: string | null;
+  club: string | null;
+  clubUid: number | null;
+  /** FM job code; see `jobLabel`. */
+  job: number | null;
+  currentAbility: number;
+  potentialAbility: number;
+  /** His current ability at the record the period starts from. */
+  previousAbility: number;
+  /** Now less then, in ability points. */
+  change: number;
+  /** The record `previousAbility` was read at. */
+  since: FmDate;
+}
+
+/** From `staff_development_movers`: one page of the staff leaderboard, and what the whole career holds. */
+export interface StaffMovers {
+  rows: StaffMover[];
+  /** How many members match, before the page is cut out. */
+  total: number;
+  /** The oldest record compared against, where any member matches. */
+  since: FmDate | null;
+  /** Whether the app keeps records of this career's members of staff. */
+  recording: boolean;
+}
+
 export interface PlayerSummary {
   uid: number;
   name: string;

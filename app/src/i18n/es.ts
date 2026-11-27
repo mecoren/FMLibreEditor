@@ -2814,6 +2814,21 @@ export const es: Strings = {
       showMore: (shown: number, total: number) => `Mostrar más (${format(shown)} de ${format(total)})`,
       showMoreTitle: "Leer la siguiente página de los registros",
     },
+
+    staffBoard: {
+      tab: "Personal",
+      empty: "Ningún empleado se movió tanto en este periodo.",
+      noRecords:
+        "La aplicación aún no guarda registros del personal de esta partida. Empezarán la próxima vez que lea el " +
+        "juego, y la pestaña Progresión de un empleado los mostrará a medida que lleguen.",
+      hint:
+        "Solo se comparan los empleados que los registros ya tenían al empezar el periodo. La lista no lee memoria: " +
+        "usa al personal tal como lo tienen ahora las listas.",
+      summary: (count: number, since: string | null) =>
+        since === null
+          ? entityCount("staff", count)
+          : `${entityCount("staff", count)} · desde el registro de ${since}`,
+    },
   },
 
   scouting: {

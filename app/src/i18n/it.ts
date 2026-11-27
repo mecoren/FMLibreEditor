@@ -2829,6 +2829,21 @@ export const it: Strings = {
       showMore: (shown: number, total: number) => `Mostra altro (${format(shown)} di ${format(total)})`,
       showMoreTitle: "Leggi la pagina successiva dei registri",
     },
+
+    staffBoard: {
+      tab: "Staff",
+      empty: "Nessun membro dello staff si è mosso così tanto in questo periodo.",
+      noRecords:
+        "L’app non tiene ancora registri dello staff di questa carriera. Iniziano la prossima volta che legge il " +
+        "gioco, e la scheda Sviluppo di un membro li mostra man mano.",
+      hint:
+        "Sono confrontati solo i membri dello staff che i registri già contenevano all’inizio del periodo. " +
+        "L’elenco non legge la memoria: usa lo staff come lo mostrano ora gli elenchi.",
+      summary: (count: number, since: string | null) =>
+        since === null
+          ? entityCount("staff", count)
+          : `${entityCount("staff", count)} · dal registro del ${since}`,
+    },
   },
 
   scouting: {

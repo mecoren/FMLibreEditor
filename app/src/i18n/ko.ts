@@ -2717,6 +2717,19 @@ export const ko: Strings = {
       showMore: (shown: number, total: number) => `더 보기 (${format(shown)} / ${format(total)})`,
       showMoreTitle: "기록의 다음 페이지 읽기",
     },
+
+    staffBoard: {
+      tab: "스태프",
+      empty: "이 기간에 그만큼 크게 변한 스태프가 없습니다.",
+      noRecords:
+        "이 커리어의 스태프 기록이 아직 없습니다. 다음에 게임을 읽을 때부터 기록되며, 스태프의 성장 탭에 " +
+        "차례로 표시됩니다.",
+      hint:
+        "기간이 시작될 때 이미 기록에 있던 스태프만 비교합니다. 이 목록은 메모리를 읽지 않고, 지금 목록에 있는 " +
+        "스태프를 사용합니다.",
+      summary: (count: number, since: string | null) =>
+        since === null ? entityCount("staff", count) : `${entityCount("staff", count)} · ${since} 기록부터`,
+    },
   },
 
   scouting: {

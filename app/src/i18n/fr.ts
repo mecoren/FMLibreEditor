@@ -2911,6 +2911,21 @@ export const fr: Strings = {
       showMore: (shown: number, total: number) => `Afficher plus (${format(shown)} sur ${format(total)})`,
       showMoreTitle: "Lire la page suivante des relevés",
     },
+
+    staffBoard: {
+      tab: "Personnel",
+      empty: "Aucun membre du personnel n’a autant bougé sur cette période.",
+      noRecords:
+        "L’application ne tient pas encore de relevés du personnel de cette carrière. Ils commencent la prochaine " +
+        "fois qu’elle lit le jeu, et l’onglet Développement d’un membre les affiche au fur et à mesure.",
+      hint:
+        "Seuls les membres du personnel déjà présents dans les relevés au début de la période sont comparés. La " +
+        "liste ne lit pas la mémoire : elle utilise le personnel tel que les listes l’ont maintenant.",
+      summary: (count: number, since: string | null) =>
+        since === null
+          ? entityCount("staff", count)
+          : `${entityCount("staff", count)} · depuis le relevé du ${since}`,
+    },
   },
 
   scouting: {

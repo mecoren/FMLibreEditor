@@ -371,6 +371,11 @@ for, and `development_movers` joins the marks with the lists, applies the filter
 them in Rust (see `app/src/DevelopmentBoard.tsx`). A player without a record before the game's date,
 or one no longer in the lists, is left out; an unknown record is never taken for today.
 
+`staff_development_movers` does the same for the members of staff, reading the staff timeline with
+the same `earlier_all`: it joins the marks with the staff the lists hold now, applies the job,
+club, age and unemployed filters, and sorts and pages in Rust (see
+`app/src/StaffDevelopmentBoard.tsx`).
+
 The same file as the freezes (`frozen.json`) keeps the names the editor gave stadiums. The game keeps no stadium names in
 its saves and gives each stadium the name in its database whenever it loads one, so the app
 gives the new names again: on connecting, on a reload, and from its hold, which every 2 s

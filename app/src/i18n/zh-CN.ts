@@ -3051,6 +3051,15 @@ export const zhCN: Strings = {
       showMore: (shown: number, total: number) => `显示更多（${format(shown)} / ${format(total)}）`,
       showMoreTitle: "读取记录的下一页",
     },
+
+    staffBoard: {
+      tab: "员工",
+      empty: "本期内没有员工的变动达到这个幅度。",
+      noRecords: "应用尚未记录本生涯的员工。下次读取游戏时开始记录，员工档案的成长页会陆续显示。",
+      hint: "只比较期初记录中已有的员工。此列表不读取内存：使用各列表当前的员工数据。",
+      summary: (count: number, since: string | null) =>
+        since === null ? entityCount.staff(count) : `${entityCount.staff(count)} · 自 ${since} 的记录`,
+    },
   },
 
   /** The Scouting tab: an assistant scout who advises on signings, the squad's depth and who could go. */

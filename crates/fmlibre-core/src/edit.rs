@@ -366,8 +366,10 @@ fn contract_fields(layout: &Layout, entity: Entity) -> [Field; 2] {
 }
 
 /// The squad statuses the editor offers, by the codes contracts hold them as (see the names in the app's
-/// dictionaries). The game uses more codes than these, e.g. for goalkeepers and youngsters.
-pub const SQUAD_STATUSES: [i64; 5] = [1, 2, 3, 4, 5];
+/// dictionaries). These are the codes the game's own contract screen names, goalkeepers and youngsters among them;
+/// the codes it does not name (6, 8, 12, 18, 19 and 23 and up) are left out, so that a status the editor cannot show
+/// under a name is not offered either.
+pub const SQUAD_STATUSES: [i64; 17] = [1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 14, 15, 16, 17, 20, 21, 22];
 
 /// A squad number from 1 to 99 (255: none), the squad status, and whether the player is on
 /// the transfer list and on the loan list: one player at a time.
@@ -1384,8 +1386,9 @@ mod tests {
         let number = field("contract.squad_number");
         assert!(number.takes(1) && number.takes(99) && number.takes(255));
         assert!(!number.takes(0) && !number.takes(100));
+        // The statuses the game names: a fringe player and a surplus one are offered, the unnamed code 6 is not.
         let status = field("contract.squad_status");
-        assert!(status.takes(1) && !status.takes(6) && !status.takes(0));
+        assert!(status.takes(1) && status.takes(7) && status.takes(22) && !status.takes(6) && !status.takes(0));
         let price = field("asking_price");
         assert!(price.takes(-1) && price.takes(0) && price.takes(25_000_000) && !price.takes(-2));
         let born = field("date_of_birth");
